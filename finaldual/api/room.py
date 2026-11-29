@@ -70,6 +70,8 @@ class UpstashStore:
 
     def pipeline(self, commands):
         """Redis 명령 여러 개를 한 번의 요청으로 보낸다. 결과 목록을 돌려준다."""
+        # Redis 명령의 값은 모두 글자로 보낸다 (숫자도 "123" 처럼)
+        commands = [[str(part) for part in cmd] for cmd in commands]
         data = json.dumps(commands).encode("utf-8")
         req = urllib.request.Request(
             self.url + "/pipeline",
