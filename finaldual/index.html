@@ -80,30 +80,15 @@
         <div class="big-code" id="wait-code">----</div>
         <button id="btn-copy" class="btn btn-gold">코드 복사</button>
         <p class="hint" id="wait-timer">시간 제한: 켬</p>
+        <p class="hint">친구가 들어오면 바로 1국을 시작합니다.</p>
       </div>
 
-      <!-- 1단계 연결 테스트 -->
-      <div class="card">
-        <h2>연결 테스트</h2>
-        <p class="hint">버튼을 누르면 내 기록에 신호가 하나 쌓입니다. 두 화면의 기록과 확인 코드가 같으면 연결이 정상입니다.</p>
-        <button id="btn-ping" class="btn btn-blue btn-wide">신호 보내기</button>
-        <div class="logs">
-          <div class="log-box">
-            <h3 id="log-me-title">내 기록</h3>
-            <code id="log-me">(비어 있음)</code>
-            <small id="log-me-state"></small>
-          </div>
-          <div class="log-box">
-            <h3 id="log-opp-title">상대 기록</h3>
-            <code id="log-opp">(비어 있음)</code>
-          </div>
-        </div>
-        <p class="check">확인 코드 <b id="check-code">------</b></p>
-        <p class="hint" id="store-name"></p>
-      </div>
+      <!-- 게임 화면: 진행 단계마다 js/ui/*.js 가 채운다 -->
+      <div id="game" class="panel"></div>
 
       <p id="room-error" class="error" role="alert" hidden></p>
       <button id="btn-leave" class="btn btn-ghost btn-wide">로비로 나가기</button>
+      <p id="sync-line" class="sync-line"></p>
     </section>
   </main>
 
