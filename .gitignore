@@ -8,3 +8,6 @@ node_modules/
 
 # Claude Code 개인 설정
 .claude/settings.local.json
+
+# 파이썬 캐시
+__pycache__/

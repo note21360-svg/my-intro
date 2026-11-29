@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0f1f">
+  <title>트리플 듀얼</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- 상단 점수 띠: 방에 들어가면 보인다 -->
+  <header id="scorebar" class="scorebar" hidden>
+    <div class="sb-stage" id="sb-stage">1국 · 카드 진격</div>
+    <div class="sb-score">
+      <span class="sb-me" id="sb-me-label">나</span>
+      <strong id="sb-score">0 : 0</strong>
+      <span class="sb-opp" id="sb-opp-label">상대</span>
+    </div>
+    <div class="sb-meta">
+      <span class="dot" id="sb-dot" aria-hidden="true"></span>
+      <span id="sb-online">상대 미접속</span>
+      <span class="sb-code">방 <b id="sb-code">----</b></span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== 첫 화면 (로비) ===== -->
+    <section id="screen-home" class="screen">
+      <div class="hero">
+        <p class="hero-kicker">1 대 1 두뇌 대결</p>
+        <h1 class="hero-title">TRIPLE<br>DUEL</h1>
+        <p class="hero-sub">세 게임 중 두 게임을 먼저 이기면 챔피언</p>
+        <ol class="game-list">
+          <li><span class="game-no">1국</span>카드 진격</li>
+          <li><span class="game-no">2국</span>색실 잇기</li>
+          <li><span class="game-no">3국</span>넘버 시그널</li>
+        </ol>
+      </div>
+
+      <div id="resume-card" class="card card-resume" hidden>
+        <h2>이어하기</h2>
+        <p id="resume-text">방 ---- · 파랑 팀</p>
+        <div class="row">
+          <button id="btn-resume" class="btn btn-gold">이어하기</button>
+          <button id="btn-clear" class="btn btn-ghost">기록 지우기</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>방 만들기</h2>
+        <label class="switch">
+          <input type="checkbox" id="opt-timer" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+          <span>시간 제한 <b id="opt-timer-text">켬</b></span>
+        </label>
+        <button id="btn-create" class="btn btn-gold btn-wide">방 만들기</button>
+        <p class="hint">방을 만든 사람은 파랑 팀이 됩니다.</p>
+      </div>
+
+      <div class="card">
+        <h2>코드로 참가</h2>
+        <form id="join-form" class="row">
+          <input id="join-code" class="code-input" inputmode="numeric" autocomplete="off"
+                 maxlength="4" placeholder="0000" aria-label="방 코드 4자리">
+          <button type="submit" class="btn btn-blue">참가</button>
+        </form>
+        <p class="hint">참가한 사람은 빨강 팀이 됩니다.</p>
+      </div>
+
+      <p id="home-error" class="error" role="alert" hidden></p>
+    </section>
+
+    <!-- ===== 방 화면 ===== -->
+    <section id="screen-room" class="screen" hidden>
+      <!-- 상대를 기다리는 동안 -->
+      <div id="wait-card" class="card card-wait">
+        <h2>친구를 기다리는 중</h2>
+        <p class="hint">이 코드를 친구에게 알려 주세요.</p>
+        <div class="big-code" id="wait-code">----</div>
+        <button id="btn-copy" class="btn btn-gold">코드 복사</button>
+        <p class="hint" id="wait-timer">시간 제한: 켬</p>
+      </div>
+
+      <!-- 1단계 연결 테스트 -->
+      <div class="card">
+        <h2>연결 테스트</h2>
+        <p class="hint">버튼을 누르면 내 기록에 신호가 하나 쌓입니다. 두 화면의 기록과 확인 코드가 같으면 연결이 정상입니다.</p>
+        <button id="btn-ping" class="btn btn-blue btn-wide">신호 보내기</button>
+        <div class="logs">
+          <div class="log-box">
+            <h3 id="log-me-title">내 기록</h3>
+            <code id="log-me">(비어 있음)</code>
+            <small id="log-me-state"></small>
+          </div>
+          <div class="log-box">
+            <h3 id="log-opp-title">상대 기록</h3>
+            <code id="log-opp">(비어 있음)</code>
+          </div>
+        </div>
+        <p class="check">확인 코드 <b id="check-code">------</b></p>
+        <p class="hint" id="store-name"></p>
+      </div>
+
+      <p id="room-error" class="error" role="alert" hidden></p>
+      <button id="btn-leave" class="btn btn-ghost btn-wide">로비로 나가기</button>
+    </section>
+  </main>
+
+  <!-- 알림 창 (결과 알림 등) -->
+  <dialog id="notice" class="notice">
+    <h2 id="notice-title">알림</h2>
+    <p id="notice-text"></p>
+    <form method="dialog"><button class="btn btn-gold btn-wide">확인</button></form>
+  </dialog>
+</body>
+</html>

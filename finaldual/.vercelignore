@@ -1,0 +1,4 @@
+# Vercel에 올리지 않는 파일 (내 컴퓨터 시험용)
+dev_server.py
+tests/
+__pycache__/
