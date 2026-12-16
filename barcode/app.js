@@ -1,0 +1,351 @@
+// app.js — 화면 동작 (카메라, 결과 표시, 기록, 설정)
+import { parseBarcode, expiryStatus, daysLeft, GS } from './gs1.js';
+import * as store from './store.js';
+
+const $ = (id) => document.getElementById(id);
+const settings = store.loadSettings();
+let history = store.loadHistory();
+
+// ---------------- 탭 ----------------
+document.querySelectorAll('.tabs button').forEach((b) =>
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'history') renderHistory();
+    if (b.dataset.tab !== 'scan') stopCamera();
+  })
+);
+
+// ---------------- 카메라 ----------------
+// 바코드 인식은 ZXing(WebAssembly)을 사용 — 안드로이드·아이폰·PC에서 같은 결과를 내기 위함
+const { BarcodeDetector, setZXingModuleOverrides } = window.BarcodeDetectionAPI;
+setZXingModuleOverrides({
+  locateFile: (path, prefix) => (path.endsWith('.wasm') ? new URL('vendor/zxing_reader.wasm', location.href).href : prefix + path),
+});
+const detector = new BarcodeDetector({ formats: ['data_matrix', 'ean_13', 'ean_8', 'code_128', 'qr_code'] });
+
+let stream = null;
+let scanning = false;
+let lastRaw = '';
+let lastTime = 0;
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('camMsg').textContent = '이 브라우저는 카메라를 지원하지 않습니다 (https 주소인지 확인)';
+    return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    });
+  } catch (e) {
+    $('camMsg').textContent = '카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.';
+    return;
+  }
+  const v = $('video');
+  v.srcObject = stream;
+  await v.play();
+  scanning = true;
+  $('camBtn').textContent = '■ 카메라 끄기';
+  $('camMsg').textContent = '바코드를 네모 안에 맞춰 주세요';
+  loop();
+}
+
+function stopCamera() {
+  scanning = false;
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+  $('video').srcObject = null;
+  $('camBtn').textContent = '📷 카메라 켜기';
+  $('camMsg').textContent = '카메라를 켜서 바코드를 비추세요';
+}
+
+async function loop() {
+  const v = $('video');
+  while (scanning) {
+    if (v.readyState >= 2) {
+      try {
+        const found = await detector.detect(v);
+        if (found.length) {
+          const b = found[0];
+          const now = Date.now();
+          // 같은 바코드를 연달아 여러 번 기록하지 않도록 3초간 무시
+          if (!(b.rawValue === lastRaw && now - lastTime < 3000)) {
+            lastRaw = b.rawValue;
+            lastTime = now;
+            flashHit();
+            await handleScan(b.rawValue, b.format);
+            if (!settings.continuous) { stopCamera(); break; }
+          }
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+}
+
+function flashHit() {
+  const box = $('cameraBox');
+  box.classList.add('hit');
+  setTimeout(() => box.classList.remove('hit'), 300);
+  if (!settings.beep) return;
+  navigator.vibrate?.(80);
+  try {
+    const ctx = (flashHit.ctx ||= new AudioContext());
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 1800;
+    g.gain.value = 0.08;
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.08);
+  } catch {}
+}
+
+$('camBtn').addEventListener('click', () => (stream ? stopCamera() : startCamera()));
+$('continuous').checked = settings.continuous;
+$('continuous').addEventListener('change', (e) => {
+  settings.continuous = e.target.checked;
+  store.saveSettings(settings);
+});
+
+// ---------------- 핸드스캐너 / 직접 입력 ----------------
+// USB·블루투스 스캐너는 키보드처럼 글자를 입력하고 Enter를 보낸다.
+// GS(구분자)는 보통 Ctrl+] 로 들어오므로 실제 GS 문자로 바꿔 넣는다.
+const manual = $('manualInput');
+manual.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && (e.key === ']' || e.code === 'BracketRight')) {
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: en, value } = manual;
+    manual.value = value.slice(0, s) + GS + value.slice(en);
+    manual.setSelectionRange(s + 1, s + 1);
+  }
+});
+$('manualForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = manual.value.trim();
+  if (!text) return;
+  manual.value = '';
+  await handleScan(text, '');
+  manual.focus();
+});
+// PC에서는 입력칸에 바로 커서를 둬서 스캐너를 바로 쓸 수 있게
+if (matchMedia('(pointer: fine)').matches) manual.focus();
+
+// ---------------- 스캔 처리 ----------------
+async function handleScan(raw, format) {
+  const t0 = performance.now();
+  const r = parseBarcode(raw, format);
+  const product = await store.findProduct(r.code13, r.gtin);
+  const entry = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    time: new Date().toLocaleString('sv-SE').slice(0, 19), // 'YYYY-MM-DD HH:MM:SS'
+    raw: r.raw,
+    kind: r.kind,
+    gtin: r.gtin,
+    code13: r.code13,
+    name: product?.name || '',
+    company: product?.company || '',
+    category: product?.category || '',
+    ingredient: product?.ingredient || '',
+    spec: product?.spec || '',
+    expiry: r.expiry,
+    expiryManual: false,
+    lot: r.lot,
+    serial: r.serial,
+    prodDate: r.prodDate,
+    warnings: r.warnings,
+  };
+  if (r.gtin) {
+    history.unshift(entry);
+    store.saveHistory(history);
+    updateCounts();
+  }
+  renderResult(entry, performance.now() - t0);
+}
+
+function statusOf(e) {
+  return expiryStatus(e.expiry, settings.soonDays);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function categoryTag(cat) {
+  if (!cat) return '';
+  const cls = cat.includes('전문') ? 'rx' : cat.includes('일반') ? 'otc' : '';
+  return `<span class="tag ${cls}">${esc(cat)}</span>`;
+}
+
+function expiryText(e) {
+  if (!e.expiry) return '';
+  const d = daysLeft(e.expiry);
+  const st = statusOf(e);
+  const label = st === 'expired' ? `경과 ${-d}일` : st === 'soon' ? `임박 D-${d}` : `D-${d}`;
+  return `<span class="exp ${st}">${e.expiry} (${label})</span>${e.expiryManual ? ' <span class="muted">직접입력</span>' : ''}`;
+}
+
+function renderResult(e, ms) {
+  const box = $('result');
+  if (!e.gtin) {
+    box.innerHTML = `<div class="card"><div class="name">읽을 수 없는 코드</div>
+      <div class="sub">${esc(e.raw.replace(/\u001d/g, '<GS>'))}</div>
+      ${e.warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join('')}</div>`;
+    return;
+  }
+  const st = statusOf(e);
+  const known = !!e.name;
+  box.innerHTML = `
+  <div class="card ${st === 'expired' || st === 'soon' ? st : ''}">
+    <div>${categoryTag(e.category)}<span class="tag">${e.kind === '2d' ? '2D' : '1D'}</span></div>
+    <div class="name">${known ? esc(e.name) : '미등록 코드'}</div>
+    <div class="sub">${esc([e.company, e.spec].filter(Boolean).join(' · '))}</div>
+    ${e.ingredient ? `<div class="sub">성분: ${esc(e.ingredient)}</div>` : ''}
+    <dl class="kv">
+      <dt>표준코드</dt><dd>${esc(e.code13 || '-')}</dd>
+      ${e.kind === '2d' ? `<dt>GTIN</dt><dd>${esc(e.gtin)}</dd>` : ''}
+      <dt>유효기한</dt><dd>${e.expiry ? expiryText(e) : '<span class="muted">바코드에 없음</span>'}</dd>
+      ${e.lot ? `<dt>제조번호</dt><dd>${esc(e.lot)}</dd>` : ''}
+      ${e.serial ? `<dt>일련번호</dt><dd>${esc(e.serial)}</dd>` : ''}
+      ${e.prodDate ? `<dt>제조일자</dt><dd>${esc(e.prodDate)}</dd>` : ''}
+    </dl>
+    ${e.warnings.map((w) => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}
+    ${!e.expiry || e.expiryManual ? `
+      <form class="inline-form" data-act="expiry">
+        <span class="muted">유효기한 입력</span>
+        <input type="date" name="exp" value="${e.expiry || ''}" required>
+        <button>저장</button>
+      </form>` : ''}
+    ${!known ? `
+      <form class="inline-form" data-act="name">
+        <input type="text" name="pname" placeholder="제품명을 입력하면 이 기기에 등록됩니다" required>
+        <button>등록</button>
+      </form>` : ''}
+    <div class="muted" style="margin-top:8px;font-size:12px">${new Date().toLocaleTimeString('ko-KR')} · 조회 ${ms.toFixed(0)}ms</div>
+  </div>`;
+
+  box.querySelectorAll('form').forEach((f) =>
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (f.dataset.act === 'expiry') {
+        e.expiry = f.exp.value;
+        e.expiryManual = true;
+      } else {
+        e.name = f.pname.value.trim();
+        await store.putProduct({ code: e.code13 || e.gtin, name: e.name, company: '', category: '', ingredient: '', spec: '', source: 'user' });
+        updateDbCount();
+      }
+      const h = history.find((x) => x.id === e.id);
+      if (h) Object.assign(h, e);
+      store.saveHistory(history);
+      renderResult(e, ms);
+    })
+  );
+}
+
+// ---------------- 기록 ----------------
+function updateCounts() {
+  $('histCount').textContent = history.length ? `(${history.length})` : '';
+}
+
+function renderHistory() {
+  const q = $('histSearch').value.trim().toLowerCase();
+  const list = q
+    ? history.filter((h) => [h.name, h.code13, h.gtin, h.lot, h.serial, h.company].some((v) => (v || '').toLowerCase().includes(q)))
+    : history;
+  const counts = { expired: 0, soon: 0 };
+  list.forEach((h) => { const s = statusOf(h); if (s in counts) counts[s]++; });
+  $('histSummary').innerHTML = `${list.length}건${q ? ' 검색됨' : ''} · <span class="expired-text">경과 ${counts.expired}</span> · <span class="soon-text">임박 ${counts.soon}</span>`;
+  $('histList').innerHTML = list
+    .slice(0, 500)
+    .map(
+      (h) => `<li class="${statusOf(h)}" data-id="${h.id}">
+      <button class="h-del" title="삭제">✕</button>
+      <div class="h-name">${esc(h.name || '미등록 코드')} ${categoryTag(h.category)}</div>
+      <div class="h-meta">${esc(h.time)} · ${esc(h.code13 || h.gtin)}</div>
+      <div class="h-meta">${h.expiry ? '유효기한 ' + expiryText(h) : '유효기한 없음'}
+        ${h.lot ? ' · 제조번호 ' + esc(h.lot) : ''}${h.serial ? ' · 일련번호 ' + esc(h.serial) : ''}</div>
+    </li>`
+    )
+    .join('');
+}
+
+$('histSearch').addEventListener('input', renderHistory);
+$('histList').addEventListener('click', (e) => {
+  if (!e.target.classList.contains('h-del')) return;
+  const id = e.target.closest('li').dataset.id;
+  history = history.filter((h) => h.id !== id);
+  store.saveHistory(history);
+  updateCounts();
+  renderHistory();
+});
+$('exportBtn').addEventListener('click', () => {
+  if (!history.length) return alert('내보낼 기록이 없습니다.');
+  const blob = new Blob([store.historyToCsv(history)], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `med-scan-${new Date().toLocaleDateString('sv-SE')}.csv`;
+  document.body.appendChild(a); // 일부 브라우저는 화면에 붙어 있어야 파일 이름을 적용함
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$('clearHistBtn').addEventListener('click', () => {
+  if (!confirm('스캔 기록을 모두 지울까요? (먼저 CSV로 내보내기를 권장)')) return;
+  history = [];
+  store.saveHistory(history);
+  updateCounts();
+  renderHistory();
+});
+
+// ---------------- 설정 ----------------
+$('soonDays').value = settings.soonDays;
+$('soonDays').addEventListener('change', (e) => {
+  settings.soonDays = Math.max(1, Number(e.target.value) || 90);
+  store.saveSettings(settings);
+});
+$('beep').checked = settings.beep;
+$('beep').addEventListener('change', (e) => {
+  settings.beep = e.target.checked;
+  store.saveSettings(settings);
+});
+
+async function updateDbCount() {
+  const n = await store.countProducts();
+  $('dbBadge').textContent = `제품 DB ${n.toLocaleString()}건`;
+}
+
+$('csvFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const msg = $('importMsg');
+  msg.textContent = '읽는 중…';
+  try {
+    const text = store.decodeBytes(await file.arrayBuffer());
+    const { products, columns } = store.csvToProducts(text);
+    if (!products.length) throw new Error('13자리 표준코드가 있는 행이 없습니다.');
+    msg.textContent = `${products.length.toLocaleString()}건 저장 중…`;
+    for (let i = 0; i < products.length; i += 5000) await store.putProducts(products.slice(i, i + 5000));
+    msg.innerHTML = `✅ ${products.length.toLocaleString()}건 가져옴<br>인식한 열: ${Object.entries(columns).map(([k, v]) => `${k}=${esc(v)}`).join(', ')}`;
+    updateDbCount();
+  } catch (err) {
+    msg.textContent = '❌ ' + err.message;
+  }
+  e.target.value = '';
+});
+$('clearDbBtn').addEventListener('click', async () => {
+  if (!confirm('제품 DB를 비울까요? (스캔 기록은 남습니다)')) return;
+  await store.clearProducts();
+  updateDbCount();
+});
+
+// ---------------- 시작 ----------------
+updateCounts();
+updateDbCount();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

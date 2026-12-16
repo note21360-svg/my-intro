@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>의약품 바코드 리더</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>의약품 바코드 리더</h1>
+    <span id="dbBadge" class="badge" title="기기에 저장된 제품 수">제품 DB 0건</span>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="scan" class="active">스캔</button>
+    <button role="tab" data-tab="history">기록 <span id="histCount"></span></button>
+    <button role="tab" data-tab="settings">설정</button>
+  </nav>
+
+  <main>
+    <!-- 스캔 -->
+    <section id="tab-scan" class="tab active">
+      <div class="camera" id="cameraBox">
+        <video id="video" playsinline muted></video>
+        <div class="aim"></div>
+        <div id="camMsg" class="cam-msg">카메라를 켜서 바코드를 비추세요</div>
+      </div>
+      <div class="row">
+        <button id="camBtn" class="primary">📷 카메라 켜기</button>
+        <label class="toggle"><input type="checkbox" id="continuous"> 연속 스캔</label>
+      </div>
+
+      <form id="manualForm" class="row">
+        <input id="manualInput" autocomplete="off" inputmode="text"
+               placeholder="스캐너 입력 또는 코드 입력">
+        <button type="submit">조회</button>
+      </form>
+
+      <div id="result"></div>
+    </section>
+
+    <!-- 기록 -->
+    <section id="tab-history" class="tab">
+      <div class="row">
+        <input id="histSearch" type="search" placeholder="제품명·코드·제조번호·일련번호 검색">
+      </div>
+      <div class="row">
+        <button id="exportBtn">CSV 내보내기</button>
+        <button id="clearHistBtn" class="danger">기록 전체 삭제</button>
+      </div>
+      <p id="histSummary" class="muted"></p>
+      <ul id="histList" class="hist"></ul>
+    </section>
+
+    <!-- 설정 -->
+    <section id="tab-settings" class="tab">
+      <h2>유효기한 경고</h2>
+      <label class="field">임박 기준(일)
+        <input type="number" id="soonDays" min="1" max="730">
+      </label>
+      <p class="muted">남은 기간이 이 일수 이하면 <b class="soon-text">임박(주황)</b>, 지났으면 <b class="expired-text">경과(빨강)</b>으로 표시합니다.</p>
+      <label class="toggle"><input type="checkbox" id="beep"> 인식 시 소리·진동</label>
+
+      <h2>제품 DB (의약품 표준코드)</h2>
+      <p class="muted">
+        바코드 번호를 제품명으로 바꾸려면 <b>의약품 표준코드 목록</b>을 한 번 가져와야 합니다.
+        건강보험심사평가원 의약품관리종합정보센터 또는 공공데이터포털에서
+        "의약품 표준코드" 파일을 내려받아 <b>CSV로 저장</b>한 뒤 아래에서 선택하세요.
+        "표준코드"와 "제품명(한글상품명)" 열이 있으면 자동으로 인식합니다.
+      </p>
+      <input type="file" id="csvFile" accept=".csv,text/csv">
+      <p id="importMsg" class="muted"></p>
+      <button id="clearDbBtn" class="danger">제품 DB 비우기</button>
+
+      <h2>정보</h2>
+      <p class="muted">모든 데이터는 이 기기 브라우저 안에만 저장됩니다(서버 전송 없음). 브라우저 데이터를 지우면 함께 지워지니 기록은 CSV로 내보내 보관하세요.</p>
+    </section>
+  </main>
+
+  <script src="vendor/barcode-detector.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
