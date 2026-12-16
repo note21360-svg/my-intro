@@ -78,11 +78,17 @@
       <p id="bundleMsg" class="muted"></p>
       <button id="reloadBundleBtn">내장 표준코드 다시 받기</button>
       <p class="muted">
-        더 최신 목록이 필요하면 건강보험심사평가원 의약품관리종합정보센터 또는 공공데이터포털에서
-        "의약품 표준코드" 파일을 내려받아 <b>CSV로 저장</b>한 뒤 아래에서 선택하세요(같은 코드는 덮어씀).
+        직접 넣으려면 건강보험심사평가원 의약품관리종합정보센터 또는 공공데이터포털에서
+        "의약품 표준코드" 파일(<b>엑셀 .xlsx 또는 CSV</b>)을 내려받아 아래에서 선택하세요(같은 코드는 덮어씀).
         "표준코드"와 "제품명(한글상품명)" 열이 있으면 자동으로 인식합니다.
       </p>
-      <input type="file" id="csvFile" accept=".csv,text/csv">
+      <p id="inappWarn" class="warn" hidden>
+        지금 앱 안 브라우저(네이버·카카오톡 등)로 열려 있습니다. 파일 선택 창이 열리지 않으면
+        오른쪽 위 메뉴(⋮)에서 <b>다른 브라우저로 열기</b>(Chrome·삼성 인터넷)를 눌러 주세요.
+      </p>
+      <label class="file-btn">📂 표준코드 파일 선택 (.xlsx / .csv)
+        <input type="file" id="csvFile">
+      </label>
       <p id="importMsg" class="muted"></p>
       <button id="clearDbBtn" class="danger">제품 DB 비우기</button>
 

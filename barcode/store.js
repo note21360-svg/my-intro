@@ -135,7 +135,12 @@ export function detectColumns(header) {
 
 /** CSV 텍스트 → 제품 배열 */
 export function csvToProducts(text) {
-  const rows = parseCsv(text).filter((r) => r.some((x) => x.trim()));
+  return rowsToProducts(parseCsv(text));
+}
+
+/** 표(행 배열) → 제품 배열. CSV·엑셀 공통 */
+export function rowsToProducts(allRows) {
+  const rows = allRows.map((r) => r.map((x) => (x == null ? '' : String(x)))).filter((r) => r.some((x) => x.trim()));
   // 머리줄: '표준코드' 같은 열 이름이 있는 첫 줄 (위에 제목 줄이 있는 파일 대응)
   const headerIdx = rows.slice(0, 30).findIndex((r) => {
     const c = detectColumns(r);
@@ -161,6 +166,118 @@ export function csvToProducts(text) {
     });
   }
   return { products: out, columns: Object.fromEntries(Object.entries(cols).map(([k, i]) => [k, rows[headerIdx][i]])) };
+}
+
+// ---------- 엑셀(.xlsx) ----------
+// .xlsx 는 ZIP 안에 XML 파일들이 든 형식. 브라우저 내장 압축 해제(DecompressionStream)로 직접 읽는다.
+
+async function inflateRaw(bytes) {
+  const ds = new DecompressionStream('deflate-raw');
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+/** ZIP → { 파일이름: 압축 해제 함수 } */
+function readZipEntries(buf) {
+  const u8 = new Uint8Array(buf);
+  const dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('엑셀(.xlsx) 파일 형식이 아닙니다. (오래된 .xls 는 엑셀에서 .xlsx 또는 CSV로 저장해 주세요)');
+  const count = dv.getUint16(eocd + 10, true);
+  let p = dv.getUint32(eocd + 16, true);
+  const entries = {};
+  const dec = new TextDecoder();
+  for (let n = 0; n < count; n++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const method = dv.getUint16(p + 10, true);
+    const csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    entries[name] = async () => {
+      const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+      const data = u8.subarray(start, start + csize);
+      const raw = method === 0 ? data : await inflateRaw(data);
+      return dec.decode(raw);
+    };
+    p += 46 + nlen + elen + clen;
+  }
+  return entries;
+}
+
+function xmlText(s) {
+  return s
+    .replace(/<[^>]+>/g, '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+
+function colIndex(ref) {
+  let n = 0;
+  for (const ch of ref.replace(/\d/g, '')) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/** 시트 XML → 행 배열 */
+function sheetRows(xml, shared) {
+  const rows = [];
+  const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
+  const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  let m;
+  while ((m = rowRe.exec(xml))) {
+    const row = [];
+    let c, auto = 0;
+    cellRe.lastIndex = 0;
+    while ((c = cellRe.exec(m[1]))) {
+      const attrs = c[1], body = c[2] || '';
+      const r = /\br="([A-Z]+\d*)"/.exec(attrs);
+      const idx = r ? colIndex(r[1]) : auto;
+      auto = idx + 1;
+      const t = (/\bt="(\w+)"/.exec(attrs) || [])[1];
+      let v = '';
+      if (t === 'inlineStr') v = xmlText((/<is>([\s\S]*?)<\/is>/.exec(body) || [])[1] || '');
+      else {
+        const vv = (/<v>([\s\S]*?)<\/v>/.exec(body) || [])[1];
+        if (vv != null) {
+          if (t === 's') v = shared[+vv] ?? '';
+          else if (t === 'str' || t === 'e' || t === 'b') v = xmlText(vv);
+          else v = /e\+/i.test(vv) ? String(Math.round(Number(vv))) : xmlText(vv); // 8.806418058013E+12 → 8806418058013
+        }
+      }
+      row[idx] = v;
+    }
+    rows.push(Array.from(row, (x) => x ?? ''));
+  }
+  return rows;
+}
+
+/** .xlsx 파일 → 제품 배열 (표준코드 머리줄이 있는 첫 시트 사용) */
+export async function xlsxToProducts(buf) {
+  const z = readZipEntries(buf);
+  const shared = [];
+  if (z['xl/sharedStrings.xml']) {
+    const xml = await z['xl/sharedStrings.xml']();
+    const re = /<si>([\s\S]*?)<\/si>/g;
+    let m;
+    while ((m = re.exec(xml))) shared.push(xmlText(m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '')));
+  }
+  const sheets = Object.keys(z)
+    .filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))
+    .sort((a, b) => parseInt(a.match(/\d+/)) - parseInt(b.match(/\d+/)));
+  if (!sheets.length) throw new Error('엑셀 파일에서 시트를 찾지 못했습니다.');
+  let lastErr;
+  for (const name of sheets) {
+    try {
+      return rowsToProducts(sheetRows(await z[name](), shared));
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 // ---------- 스캔 기록 ----------

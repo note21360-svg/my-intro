@@ -611,8 +611,10 @@ $('csvFile').addEventListener('change', async (e) => {
   const msg = $('importMsg');
   msg.textContent = '읽는 중…';
   try {
-    const text = store.decodeBytes(await file.arrayBuffer());
-    const { products, columns } = store.csvToProducts(text);
+    const buf = await file.arrayBuffer();
+    const isZip = new Uint8Array(buf.slice(0, 2)).join() === '80,75'; // 'PK' = .xlsx(ZIP)
+    if (!isZip && /\.xls$/i.test(file.name)) throw new Error('오래된 .xls 형식입니다. 엑셀에서 .xlsx 또는 CSV로 저장해 주세요.');
+    const { products, columns } = isZip ? await store.xlsxToProducts(buf) : store.csvToProducts(store.decodeBytes(buf));
     if (!products.length) throw new Error('13자리 표준코드가 있는 행이 없습니다.');
     msg.textContent = `${products.length.toLocaleString()}건 저장 중…`;
     for (let i = 0; i < products.length; i += 5000) await store.putProducts(products.slice(i, i + 5000));
@@ -671,6 +673,11 @@ async function syncBundledProducts(force = false) {
   }
 }
 $('reloadBundleBtn').addEventListener('click', () => syncBundledProducts(true));
+
+// 네이버·카카오톡 등 앱 안 브라우저는 파일 선택이 막히는 경우가 있어 안내
+if (/NAVER\(inapp|KAKAOTALK|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)/i.test(navigator.userAgent)) {
+  $('inappWarn').hidden = false;
+}
 
 // ---------------- 시작 ----------------
 updateCounts();
