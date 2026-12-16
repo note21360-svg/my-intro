@@ -56,11 +56,29 @@ async function startCamera() {
       : '카메라를 열 수 없습니다: ' + e.name;
     return;
   }
+  track = stream.getVideoTracks()[0];
+  caps = track.getCapabilities?.() || {};
+
+  // 열린 렌즈에 자동초점이 없으면(갤럭시 광각 렌즈 등) 자동초점 되는 후면 렌즈를 찾아 바꿈.
+  // 사용자가 렌즈를 직접 고른 적이 없을 때만, 그리고 한 번 찾아본 뒤에는 다시 찾지 않음
+  if (!settings.cameraId && !settings.lensProbed && Array.isArray(caps.focusMode) && !caps.focusMode.includes('continuous')) {
+    $('camMsg').textContent = '초점이 되는 렌즈를 찾는 중…';
+    const found = await findAutofocusCamera(size);
+    settings.lensProbed = true;
+    if (found) {
+      stream = found;
+      settings.cameraId = found.getVideoTracks()[0].getSettings().deviceId || '';
+    } else {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', ...size }, audio: false });
+    }
+    store.saveSettings(settings);
+    track = stream.getVideoTracks()[0];
+    caps = track.getCapabilities?.() || {};
+  }
+
   const v = $('video');
   v.srcObject = stream;
   await v.play();
-  track = stream.getVideoTracks()[0];
-  caps = track.getCapabilities?.() || {};
   // 지원하면 '계속 자동초점'으로 설정
   if (caps.focusMode?.includes('continuous')) await applyCam({ focusMode: 'continuous' });
   setupZoom();
@@ -126,6 +144,30 @@ async function setupLensButton() {
   rearCams = back.length ? back : cams;
   $('lensBtn').hidden = rearCams.length < 2;
 }
+/**
+ * 후면 렌즈를 하나씩 열어 '계속 자동초점'을 지원하는 렌즈를 찾음. 찾으면 그 영상 스트림, 없으면 null.
+ * 휴대폰은 카메라 두 개를 동시에 못 여는 경우가 많아 지금 스트림을 먼저 닫고 시도함.
+ */
+async function findAutofocusCamera(size) {
+  const curId = track?.getSettings?.().deviceId;
+  stream.getTracks().forEach((t) => t.stop());
+  await setupLensButton();
+  // 안드로이드에서 'camera2 0'(또는 'camera 0')이 보통 기본(메인) 렌즈라 먼저 시도
+  const isMain = (d) => /camera\s?2?\s?0\b|camera 0/i.test(d.label);
+  const cands = rearCams.filter((d) => d.deviceId !== curId).sort((a, b) => isMain(b) - isMain(a));
+  for (const d of cands) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: d.deviceId }, ...size }, audio: false });
+      const c = s.getVideoTracks()[0].getCapabilities?.() || {};
+      if ((c.focusMode || []).includes('continuous')) return s;
+      s.getTracks().forEach((t) => t.stop());
+    } catch {
+      /* 이 렌즈는 열 수 없음 → 다음 렌즈 */
+    }
+  }
+  return null;
+}
+
 $('lensBtn').addEventListener('click', async (ev) => {
   ev.stopPropagation();
   if (rearCams.length < 2) return;
