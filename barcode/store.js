@@ -109,6 +109,8 @@ const COLUMN_RULES = {
   category: ['전문일반', '전문/일반', '전문일반구분', '의약품구분'],
   ingredient: ['일반명', '주성분명', '주성분', '성분명'],
   spec: ['약품규격', '규격'],
+  qty: ['제품총수량', '총수량', '포장수량', '포장단위', '포장량'],
+  packType: ['포장형태', '포장단위형태', '포장종류'],
   cancel: ['취소일자', '표준코드취소일자', '취소일'],
 };
 
@@ -138,6 +140,12 @@ export function csvToProducts(text) {
   return rowsToProducts(parseCsv(text));
 }
 
+/** 포장단위 표시 글자: 제품총수량 + 포장형태 (예: '30 · PTP', '1 · 병') */
+export function packText(qty, type) {
+  const parts = [qty, type].map((x) => (x || '').trim()).filter((x) => x && x !== '0');
+  return [...new Set(parts)].join(' · ');
+}
+
 /** 표(행 배열) → 제품 배열. CSV·엑셀 공통 */
 export function rowsToProducts(allRows) {
   const rows = allRows.map((r) => r.map((x) => (x == null ? '' : String(x)))).filter((r) => r.some((x) => x.trim()));
@@ -161,6 +169,7 @@ export function rowsToProducts(allRows) {
       category: get('category'),
       ingredient: get('ingredient'),
       spec: get('spec'),
+      pack: packText(get('qty'), get('packType')),
       cancel: get('cancel'),
       source: 'csv',
     });
@@ -302,12 +311,12 @@ function csvCell(v) {
 }
 
 export function historyToCsv(list) {
-  const head = ['스캔시각', '종류', '표준코드', 'GTIN', '제품명', '업체', '전문/일반', '유효기한', '유효기한입력방식', '제조번호', '일련번호', '원문'];
+  const head = ['스캔시각', '종류', '표준코드', 'GTIN', '제품명', '업체', '전문/일반', '포장단위', '유효기한', '유효기한입력방식', '제조번호', '일련번호', '원문'];
   const lines = [head.join(',')];
   for (const h of list) {
     lines.push(
       [
-        h.time, h.kind === '2d' ? '2D' : '1D', h.code13, h.gtin, h.name, h.company, h.category,
+        h.time, h.kind === '2d' ? '2D' : '1D', h.code13, h.gtin, h.name, h.company, h.category, h.pack,
         h.expiry, h.expiry ? (h.expiryManual ? (h.expirySource === 'ocr' ? 'OCR(확인)' : '직접입력') : '바코드') : '', h.lot, h.serial,
         (h.raw || '').replace(/\u001d/g, '<GS>'),
       ]

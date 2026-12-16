@@ -385,6 +385,7 @@ async function handleScan(raw, format) {
     category: product?.category || '',
     ingredient: product?.ingredient || '',
     spec: product?.spec || '',
+    pack: product?.pack || '',
     cancel: product?.cancel || '',
     expiry: r.expiry,
     expiryManual: false,
@@ -442,6 +443,7 @@ function renderResult(e, ms) {
     ${e.cancel ? `<div class="warn">표준코드 취소일자: ${esc(e.cancel)} (현재 유통 코드인지 확인 필요)</div>` : ''}
     <dl class="kv">
       <dt>표준코드</dt><dd>${esc(e.code13 || '-')}</dd>
+      ${e.pack ? `<dt>포장단위</dt><dd>${esc(e.pack)}</dd>` : ''}
       ${e.kind === '2d' ? `<dt>GTIN</dt><dd>${esc(e.gtin)}</dd>` : ''}
       <dt>유효기한</dt><dd>${e.expiry ? expiryText(e) : '<span class="muted">바코드에 없음</span>'}</dd>
       ${e.lot ? `<dt>제조번호</dt><dd>${esc(e.lot)}</dd>` : ''}

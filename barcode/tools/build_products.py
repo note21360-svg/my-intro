@@ -9,7 +9,7 @@
     data/meta.json      … 버전·건수 (앱이 이 버전이 바뀌었을 때만 목록을 다시 받음)
 
 열 이름은 app의 CSV 가져오기와 같은 규칙으로 자동으로 찾습니다
-(표준코드, 한글상품명/제품명, 업체명, 전문일반, 일반명/주성분, 규격, 취소일자).
+(표준코드, 한글상품명/제품명, 업체명, 전문일반, 일반명/주성분, 규격, 제품총수량·포장형태, 취소일자).
 """
 
 import argparse
@@ -29,9 +29,11 @@ COLUMN_RULES = {
     "category": ["전문일반", "전문/일반", "전문일반구분", "의약품구분"],
     "ingredient": ["일반명", "주성분명", "주성분", "성분명"],
     "spec": ["약품규격", "규격"],
+    "qty": ["제품총수량", "총수량", "포장수량", "포장단위", "포장량"],
+    "packType": ["포장형태", "포장단위형태", "포장종류"],
     "cancel": ["취소일자", "표준코드취소일자", "취소일"],
 }
-FIELDS = ["code", "name", "company", "category", "ingredient", "spec", "cancel"]
+FIELDS = ["code", "name", "company", "category", "ingredient", "spec", "pack", "cancel"]
 
 
 def cell_text(v):
@@ -124,9 +126,14 @@ def main():
         if len(code) not in (13, 14):
             skipped += 1
             continue
-        item = [code] + [get(k) for k in FIELDS[1:]]
+        # 포장단위 = 제품총수량 + 포장형태 (예: "30 · PTP")
+        pack = " · ".join(dict.fromkeys(x for x in (get("qty"), get("packType")) if x and x != "0"))
+        values = {k: get(k) for k in FIELDS[1:]}
+        values["pack"] = pack
+        item = [code] + [values[k] for k in FIELDS[1:]]
         old = products.get(code)
-        if old is None or (old[6] and not item[6]):
+        ci = FIELDS.index("cancel")
+        if old is None or (old[ci] and not item[ci]):
             products[code] = item
 
     if not products:
@@ -143,7 +150,7 @@ def main():
     with open(os.path.join(args.out, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False, indent=1)
 
-    cancelled = sum(1 for p in products.values() if p[6])
+    cancelled = sum(1 for p in products.values() if p[FIELDS.index("cancel")])
     print(f"✅ {len(products):,}건 저장 (취소 표시 {cancelled:,}건, 건너뛴 행 {skipped:,}) → {out_file} ({size / 1e6:.1f} MB)")
 
 
