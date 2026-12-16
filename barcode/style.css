@@ -78,3 +78,14 @@ dl.kv dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; wor
 .hist .h-name { font-weight: 700; }
 .hist .h-meta { font-size: 13px; color: var(--muted); word-break: break-all; }
 .hist .h-del { float: right; border: 0; background: none; color: var(--muted); padding: 0 4px; }
+
+/* OCR */
+.ocr-btn { display: inline-block; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--main); color: var(--main); background: #fff; cursor: pointer; font-weight: 700; }
+.ocr-out { flex-basis: 100%; }
+.ocr-cands { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.ocr-cands button { display: flex; flex-direction: column; align-items: flex-start; font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; }
+.ocr-cands button small { font-family: system-ui, sans-serif; font-weight: 400; color: var(--muted); font-size: 12px; }
+.ocr-cands button.best { border-color: var(--main); }
+.ocr-cands button.picked { background: var(--main); color: #fff; }
+.ocr-cands button.picked small { color: #e0f2f1; }
+details pre { white-space: pre-wrap; font-size: 12px; background: #f3f4f6; padding: 8px; border-radius: 8px; max-height: 160px; overflow: auto; }

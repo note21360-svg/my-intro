@@ -1,6 +1,7 @@
 // app.js — 화면 동작 (카메라, 결과 표시, 기록, 설정)
 import { parseBarcode, expiryStatus, daysLeft, GS } from './gs1.js';
 import * as store from './store.js';
+import { extractExpiryCandidates } from './ocr-date.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = store.loadSettings();
@@ -186,7 +187,7 @@ function expiryText(e) {
   const d = daysLeft(e.expiry);
   const st = statusOf(e);
   const label = st === 'expired' ? `경과 ${-d}일` : st === 'soon' ? `임박 D-${d}` : `D-${d}`;
-  return `<span class="exp ${st}">${e.expiry} (${label})</span>${e.expiryManual ? ' <span class="muted">직접입력</span>' : ''}`;
+  return `<span class="exp ${st}">${e.expiry} (${label})</span>${e.expiryManual ? ` <span class="muted">${e.expirySource === 'ocr' ? 'OCR' : '직접입력'}</span>` : ''}`;
 }
 
 function renderResult(e, ms) {
@@ -219,6 +220,10 @@ function renderResult(e, ms) {
         <span class="muted">유효기한 입력</span>
         <input type="date" name="exp" value="${e.expiry || ''}" required>
         <button>저장</button>
+        <label class="ocr-btn">📷 사진으로 읽기
+          <input type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <div class="ocr-out"></div>
       </form>` : ''}
     ${!known ? `
       <form class="inline-form" data-act="name">
@@ -234,6 +239,8 @@ function renderResult(e, ms) {
       if (f.dataset.act === 'expiry') {
         e.expiry = f.exp.value;
         e.expiryManual = true;
+        // OCR 후보를 고른 뒤 고치지 않고 저장했으면 'OCR', 아니면 '직접입력'
+        e.expirySource = f.dataset.ocrDate === e.expiry ? 'ocr' : 'manual';
       } else {
         e.name = f.pname.value.trim();
         await store.putProduct({ code: e.code13 || e.gtin, name: e.name, company: '', category: '', ingredient: '', spec: '', source: 'user' });
@@ -245,6 +252,51 @@ function renderResult(e, ms) {
       renderResult(e, ms);
     })
   );
+
+  const fileInput = box.querySelector('.ocr-btn input');
+  if (fileInput) fileInput.addEventListener('change', () => runOcr(fileInput, e));
+}
+
+// ---------------- OCR (사진으로 유효기한 읽기) ----------------
+async function runOcr(fileInput, e) {
+  const file = fileInput.files[0];
+  fileInput.value = '';
+  if (!file) return;
+  const form = fileInput.closest('form');
+  const out = form.querySelector('.ocr-out');
+  const show = (html) => (out.innerHTML = html);
+  try {
+    const { recognize } = await import('./ocr.js'); // OCR을 쓸 때만 불러옴
+    const t0 = performance.now();
+    const text = await recognize(file, (msg) => show(`<span class="muted">${esc(msg)}</span>`), (t) => {
+      // 날짜가 하나뿐이거나, 1순위에 '기한' 표시가 붙어 있으면 충분. 아니면 다른 방식으로 더 읽어 합침
+      const c = extractExpiryCandidates(t);
+      return c.length === 1 || (c.length > 1 && c[0].hint === 'exp');
+    });
+    const cands = extractExpiryCandidates(text);
+    const sec = ((performance.now() - t0) / 1000).toFixed(1);
+    const textBox = `<details><summary class="muted">읽은 글자 보기 (${sec}초)</summary><pre>${esc(text.trim() || '(없음)')}</pre></details>`;
+    if (!cands.length) {
+      show(`<div class="warn">날짜를 찾지 못했습니다. 날짜 부분을 화면 가득 가까이, 흔들림 없이 다시 찍거나 직접 입력하세요.</div>${textBox}`);
+      return;
+    }
+    const hintText = (c) => [c.hint === 'exp' ? '기한 표시 옆' : c.hint === 'mfg' ? '제조일자일 수 있음' : '', c.monthOnly ? '월까지만 표시→말일' : ''].filter(Boolean).join(', ');
+    show(`<div class="muted">찾은 날짜 — 상자 인쇄와 같은지 확인 후 누르세요</div>
+      <div class="ocr-cands">${cands
+        .slice(0, 4)
+        .map((c, i) => `<button type="button" data-date="${c.date}" class="${i === 0 ? 'best' : ''}">${c.date}${hintText(c) ? `<small>${esc(hintText(c))}</small>` : ''}</button>`)
+        .join('')}</div>${textBox}`);
+    out.querySelectorAll('.ocr-cands button').forEach((b) =>
+      b.addEventListener('click', () => {
+        form.exp.value = b.dataset.date;
+        form.dataset.ocrDate = b.dataset.date;
+        out.querySelectorAll('.ocr-cands button').forEach((x) => x.classList.toggle('picked', x === b));
+      })
+    );
+  } catch (err) {
+    console.error(err);
+    show(`<div class="warn">OCR 실패: ${esc(err.message || err)}</div>`);
+  }
 }
 
 // ---------------- 기록 ----------------

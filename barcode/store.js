@@ -189,7 +189,7 @@ export function historyToCsv(list) {
     lines.push(
       [
         h.time, h.kind === '2d' ? '2D' : '1D', h.code13, h.gtin, h.name, h.company, h.category,
-        h.expiry, h.expiry ? (h.expiryManual ? '직접입력' : '바코드') : '', h.lot, h.serial,
+        h.expiry, h.expiry ? (h.expiryManual ? (h.expirySource === 'ocr' ? 'OCR(확인)' : '직접입력') : '바코드') : '', h.lot, h.serial,
         (h.raw || '').replace(/\u001d/g, '<GS>'),
       ]
         // 엑셀이 긴 숫자를 지수(8.8E+12)로 바꾸지 않도록 코드 열은 ="..." 형식으로 저장
