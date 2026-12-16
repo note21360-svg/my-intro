@@ -39,13 +39,21 @@ async function startCamera() {
     $('camMsg').textContent = '이 브라우저는 카메라를 지원하지 않습니다 (https 주소인지 확인)';
     return;
   }
+  // 작은 2D 바코드를 읽으려면 화소가 많아야 하므로 1920×1080을 요청 (안 되면 기기가 가능한 최대로)
+  const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  const video = settings.cameraId ? { deviceId: { exact: settings.cameraId }, ...size } : { facingMode: 'environment', ...size };
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
-      audio: false,
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
   } catch (e) {
-    $('camMsg').textContent = '카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.';
+    if (settings.cameraId) {
+      // 저장해 둔 렌즈가 없어졌으면 기본 후면 카메라로 다시 시도
+      settings.cameraId = '';
+      store.saveSettings(settings);
+      return startCamera();
+    }
+    $('camMsg').textContent = e.name === 'NotAllowedError'
+      ? '카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해 주세요.'
+      : '카메라를 열 수 없습니다: ' + e.name;
     return;
   }
   const v = $('video');
@@ -56,6 +64,8 @@ async function startCamera() {
   // 지원하면 '계속 자동초점'으로 설정
   if (caps.focusMode?.includes('continuous')) await applyCam({ focusMode: 'continuous' });
   setupZoom();
+  await setupLensButton();
+  showCamInfo();
   $('camTools').hidden = false;
   scanning = true;
   lastHitAt = Date.now();
@@ -104,6 +114,40 @@ async function refocus(xn = 0.5, yn = 0.5) {
     await startCamera();
     if (zoom && caps.zoom) await setZoom(zoom);
   }
+}
+
+// ---- 렌즈 바꾸기: 일부 휴대폰은 기본으로 초점 조절이 없는 광각 렌즈를 열기 때문 ----
+let rearCams = [];
+async function setupLensButton() {
+  const devs = (await navigator.mediaDevices.enumerateDevices?.()) || [];
+  const cams = devs.filter((d) => d.kind === 'videoinput');
+  // 전면(front/user/전면) 카메라는 빼고, 이름을 모르면 전부 후보로
+  const back = cams.filter((d) => !/front|user|facetime|전면/i.test(d.label));
+  rearCams = back.length ? back : cams;
+  $('lensBtn').hidden = rearCams.length < 2;
+}
+$('lensBtn').addEventListener('click', async (ev) => {
+  ev.stopPropagation();
+  if (rearCams.length < 2) return;
+  const cur = track?.getSettings?.().deviceId;
+  const i = rearCams.findIndex((d) => d.deviceId === cur);
+  const next = rearCams[(i + 1) % rearCams.length];
+  settings.cameraId = next.deviceId;
+  store.saveSettings(settings);
+  stream?.getTracks().forEach((t) => t.stop());
+  scanning = false;
+  await startCamera();
+});
+
+/** 화면 아래 작은 글씨로 카메라 정보 표시 (문제 원인 파악용) */
+function showCamInfo(extra = '') {
+  const v = $('video');
+  const st = track?.getSettings?.() || {};
+  const idx = rearCams.findIndex((d) => d.deviceId === st.deviceId);
+  const lens = rearCams.length > 1 ? `렌즈 ${idx + 1}/${rearCams.length}` : '';
+  const label = (track?.label || '').slice(0, 30);
+  const af = (caps.focusMode || []).includes('continuous') ? '자동초점 O' : caps.focusMode ? '자동초점 X' : '';
+  $('camInfo').textContent = [`${v.videoWidth}×${v.videoHeight}`, lens, af, label, extra].filter(Boolean).join(' · ');
 }
 
 // ---- 확대(줌): 너무 가까이 대면 초점이 안 맞으므로, 조금 떨어져서 확대하는 것이 요령 ----
@@ -173,9 +217,27 @@ function stopCamera() {
   stream = null;
   track = null;
   $('camTools').hidden = true;
+  $('camInfo').textContent = '';
   $('video').srcObject = null;
   $('camBtn').textContent = '📷 카메라 켜기';
   $('camMsg').textContent = '카메라를 켜서 바코드를 비추세요';
+}
+
+let frameNo = 0;
+const cropCanvas = document.createElement('canvas');
+/** 영상 가운데(가로·세로 part 비율)를 잘라 키운 그림. 기본은 50%를 2배로, 너무 크면 1600px로 제한 */
+function centerCrop(v, part = 0.5) {
+  const w = v.videoWidth;
+  const h = v.videoHeight;
+  const cw = Math.round(w * part);
+  const ch = Math.round(h * part);
+  const scale = Math.min(1 / part, 1600 / Math.max(cw, ch));
+  cropCanvas.width = Math.round(cw * scale);
+  cropCanvas.height = Math.round(ch * scale);
+  const ctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(v, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, cropCanvas.width, cropCanvas.height);
+  return cropCanvas;
 }
 
 async function loop(gen) {
@@ -189,7 +251,11 @@ async function loop(gen) {
     }
     if (v.readyState >= 2) {
       try {
-        const found = await detector.detect(v);
+        // 화면 전체와 '가운데 2배 확대'를 번갈아 읽음 (작은 바코드는 확대본에서 더 잘 읽힘)
+        frameNo++;
+        const t0 = performance.now();
+        const found = await detector.detect(frameNo % 2 ? centerCrop(v) : v);
+        if (frameNo % 20 === 0) showCamInfo(`인식 ${Math.round(performance.now() - t0)}ms`);
         if (found.length) {
           const b = found[0];
           const now = Date.now();
