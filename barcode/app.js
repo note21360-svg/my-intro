@@ -385,6 +385,7 @@ async function handleScan(raw, format) {
     category: product?.category || '',
     ingredient: product?.ingredient || '',
     spec: product?.spec || '',
+    cancel: product?.cancel || '',
     expiry: r.expiry,
     expiryManual: false,
     lot: r.lot,
@@ -438,6 +439,7 @@ function renderResult(e, ms) {
     <div class="name">${known ? esc(e.name) : '미등록 코드'}</div>
     <div class="sub">${esc([e.company, e.spec].filter(Boolean).join(' · '))}</div>
     ${e.ingredient ? `<div class="sub">성분: ${esc(e.ingredient)}</div>` : ''}
+    ${e.cancel ? `<div class="warn">표준코드 취소일자: ${esc(e.cancel)} (현재 유통 코드인지 확인 필요)</div>` : ''}
     <dl class="kv">
       <dt>표준코드</dt><dd>${esc(e.code13 || '-')}</dd>
       ${e.kind === '2d' ? `<dt>GTIN</dt><dd>${esc(e.gtin)}</dd>` : ''}
@@ -624,12 +626,56 @@ $('csvFile').addEventListener('change', async (e) => {
 $('clearDbBtn').addEventListener('click', async () => {
   if (!confirm('제품 DB를 비울까요? (스캔 기록은 남습니다)')) return;
   await store.clearProducts();
+  settings.bundleVersion = ''; // 다음에 '내장 표준코드 다시 받기'로 다시 채울 수 있게
+  store.saveSettings(settings);
   updateDbCount();
 });
+
+// ---------------- 내장 표준코드 (data/products.json) ----------------
+// 앱과 함께 배포된 표준코드 목록을 처음 한 번(또는 버전이 바뀌었을 때만) 받아 기기에 저장합니다.
+async function syncBundledProducts(force = false) {
+  const msg = $('bundleMsg');
+  let meta;
+  try {
+    const res = await fetch('data/meta.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    meta = await res.json();
+  } catch {
+    msg.textContent = navigator.onLine ? '내장 표준코드 데이터가 아직 없습니다.' : '오프라인 — 내장 데이터 확인을 건너뜀';
+    return;
+  }
+  const info = `내장 데이터: ${meta.source} · 기준일 ${meta.version} · ${Number(meta.count).toLocaleString()}건`;
+  if (!force && settings.bundleVersion === meta.version) {
+    msg.textContent = info + ' (저장됨)';
+    return;
+  }
+  try {
+    msg.textContent = `${info} — 받는 중… (약 ${(meta.bytes / 1e6).toFixed(1)}MB, 처음 한 번만)`;
+    const data = await (await fetch('data/products.json', { cache: 'no-store' })).json();
+    const f = data.fields;
+    const list = data.rows.map((r) => {
+      const p = { source: 'bundle' };
+      f.forEach((k, i) => (p[k] = r[i] || ''));
+      return p;
+    });
+    for (let i = 0; i < list.length; i += 5000) {
+      await store.putProducts(list.slice(i, i + 5000));
+      msg.textContent = `${info} — 저장 중 ${Math.min(i + 5000, list.length).toLocaleString()}/${list.length.toLocaleString()}`;
+    }
+    settings.bundleVersion = meta.version;
+    store.saveSettings(settings);
+    msg.textContent = info + ' (저장됨)';
+    updateDbCount();
+  } catch (err) {
+    msg.textContent = '❌ 내장 데이터 저장 실패: ' + err.message;
+  }
+}
+$('reloadBundleBtn').addEventListener('click', () => syncBundledProducts(true));
 
 // ---------------- 시작 ----------------
 updateCounts();
 updateDbCount();
+syncBundledProducts();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

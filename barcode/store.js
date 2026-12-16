@@ -109,6 +109,7 @@ const COLUMN_RULES = {
   category: ['전문일반', '전문/일반', '전문일반구분', '의약품구분'],
   ingredient: ['일반명', '주성분명', '주성분', '성분명'],
   spec: ['약품규격', '규격'],
+  cancel: ['취소일자', '표준코드취소일자', '취소일'],
 };
 
 /** 머리줄에서 각 항목이 몇 번째 열인지 찾기 */
@@ -155,6 +156,7 @@ export function csvToProducts(text) {
       category: get('category'),
       ingredient: get('ingredient'),
       spec: get('spec'),
+      cancel: get('cancel'),
       source: 'csv',
     });
   }
