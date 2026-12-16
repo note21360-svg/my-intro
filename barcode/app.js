@@ -26,7 +26,11 @@ setZXingModuleOverrides({
 const detector = new BarcodeDetector({ formats: ['data_matrix', 'ean_13', 'ean_8', 'code_128', 'qr_code'] });
 
 let stream = null;
+let track = null; // 카메라 영상 트랙 (초점·확대 조절용)
+let caps = {}; // 이 카메라가 지원하는 조절 기능 목록
 let scanning = false;
+let scanGen = 0; // 카메라를 다시 켤 때 이전 인식 반복을 끝내기 위한 번호
+let lastHitAt = 0;
 let lastRaw = '';
 let lastTime = 0;
 
@@ -47,24 +51,142 @@ async function startCamera() {
   const v = $('video');
   v.srcObject = stream;
   await v.play();
+  track = stream.getVideoTracks()[0];
+  caps = track.getCapabilities?.() || {};
+  // 지원하면 '계속 자동초점'으로 설정
+  if (caps.focusMode?.includes('continuous')) await applyCam({ focusMode: 'continuous' });
+  setupZoom();
+  $('camTools').hidden = false;
   scanning = true;
+  lastHitAt = Date.now();
   $('camBtn').textContent = '■ 카메라 끄기';
-  $('camMsg').textContent = '바코드를 네모 안에 맞춰 주세요';
-  loop();
+  $('camMsg').textContent = '바코드를 네모 안에 맞춰 주세요 · 흐리면 화면을 톡';
+  loop(++scanGen);
 }
+
+/** 카메라 설정 바꾸기 (지원하지 않는 기기에서는 조용히 무시) */
+async function applyCam(c) {
+  try {
+    await track?.applyConstraints({ advanced: [c] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 초점 다시 맞추기. xn, yn = 화면에서 누른 위치(0~1)
+ * 1) 초점 위치 지정 + 한 번 초점(single-shot)을 지원하면 사용 (주로 안드로이드 크롬)
+ * 2) 계속 자동초점만 지원하면 잠깐 가까이로 돌렸다가 다시 자동초점 → 초점 잡기를 새로 시작
+ * 3) 아무 조절도 안 되면(아이폰 사파리 등) 카메라를 껐다 켜서 초점을 새로 잡게 함
+ */
+async function refocus(xn = 0.5, yn = 0.5) {
+  if (!track) return;
+  const modes = caps.focusMode || [];
+  const point = caps.pointsOfInterest !== undefined || 'pointsOfInterest' in (track.getSettings?.() || {})
+    ? { pointsOfInterest: [{ x: xn, y: yn }] }
+    : {};
+  lastHitAt = Date.now();
+  if (modes.includes('single-shot')) {
+    await applyCam({ ...point, focusMode: 'single-shot' });
+    if (modes.includes('continuous')) setTimeout(() => applyCam({ focusMode: 'continuous' }), 2500);
+  } else if (modes.includes('continuous')) {
+    if (modes.includes('manual') && caps.focusDistance) {
+      await applyCam({ focusMode: 'manual', focusDistance: caps.focusDistance.min });
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    await applyCam({ ...point, focusMode: 'continuous' });
+  } else {
+    $('camMsg').textContent = '초점을 다시 잡는 중…';
+    const zoom = track.getSettings?.().zoom;
+    stream.getTracks().forEach((t) => t.stop());
+    scanning = false;
+    await startCamera();
+    if (zoom && caps.zoom) await setZoom(zoom);
+  }
+}
+
+// ---- 확대(줌): 너무 가까이 대면 초점이 안 맞으므로, 조금 떨어져서 확대하는 것이 요령 ----
+function setupZoom() {
+  const box = $('zoomBtns');
+  box.innerHTML = '';
+  const z = caps.zoom;
+  if (!z || !(z.max > z.min)) return;
+  const levels = [1, 1.5, 2, 3].filter((x) => x >= z.min && x <= z.max);
+  if (levels.length < 2) return;
+  for (const lv of levels) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = lv + '×';
+    b.dataset.zoom = lv;
+    b.addEventListener('click', (e) => { e.stopPropagation(); setZoom(lv); });
+    box.appendChild(b);
+  }
+  markZoom(track.getSettings?.().zoom ?? 1);
+}
+async function setZoom(lv) {
+  if (await applyCam({ zoom: lv })) markZoom(lv);
+}
+function markZoom(lv) {
+  $('zoomBtns').querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.zoom) === lv));
+}
+
+/** 화면에서 누른 곳 → 영상 안의 위치(0~1). 영상이 화면에 맞춰 잘려 보이는 것(object-fit: cover)을 반영 */
+function tapToVideoPoint(ev) {
+  const v = $('video');
+  const r = v.getBoundingClientRect();
+  const vw = v.videoWidth || r.width;
+  const vh = v.videoHeight || r.height;
+  const scale = Math.max(r.width / vw, r.height / vh);
+  const ox = (r.width - vw * scale) / 2;
+  const oy = (r.height - vh * scale) / 2;
+  const x = (ev.clientX - r.left - ox) / scale / vw;
+  const y = (ev.clientY - r.top - oy) / scale / vh;
+  return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), px: ev.clientX - r.left, py: ev.clientY - r.top };
+}
+
+function showFocusRing(px, py) {
+  const ring = $('focusRing');
+  ring.style.left = px + 'px';
+  ring.style.top = py + 'px';
+  ring.classList.remove('show');
+  void ring.offsetWidth; // 애니메이션을 처음부터 다시 시작
+  ring.classList.add('show');
+}
+
+$('cameraBox').addEventListener('click', (ev) => {
+  if (!stream) return;
+  const p = tapToVideoPoint(ev);
+  showFocusRing(p.px, p.py);
+  refocus(p.x, p.y);
+});
+$('focusBtn').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  const r = $('cameraBox').getBoundingClientRect();
+  showFocusRing(r.width / 2, r.height / 2);
+  refocus(0.5, 0.5);
+});
 
 function stopCamera() {
   scanning = false;
   stream?.getTracks().forEach((t) => t.stop());
   stream = null;
+  track = null;
+  $('camTools').hidden = true;
   $('video').srcObject = null;
   $('camBtn').textContent = '📷 카메라 켜기';
   $('camMsg').textContent = '카메라를 켜서 바코드를 비추세요';
 }
 
-async function loop() {
+async function loop(gen) {
   const v = $('video');
-  while (scanning) {
+  let hinted = false;
+  while (scanning && gen === scanGen) {
+    // 5초 넘게 못 읽으면 초점 안내
+    if (!hinted && Date.now() - lastHitAt > 5000) {
+      $('camMsg').textContent = '잘 안 읽히나요? 화면을 톡 눌러 초점을 맞추거나, 조금 떨어져서 확대해 보세요';
+      hinted = true;
+    }
     if (v.readyState >= 2) {
       try {
         const found = await detector.detect(v);
@@ -75,6 +197,8 @@ async function loop() {
           if (!(b.rawValue === lastRaw && now - lastTime < 3000)) {
             lastRaw = b.rawValue;
             lastTime = now;
+            lastHitAt = now;
+            if (hinted) { hinted = false; $('camMsg').textContent = '바코드를 네모 안에 맞춰 주세요 · 흐리면 화면을 톡'; }
             flashHit();
             await handleScan(b.rawValue, b.format);
             if (!settings.continuous) { stopCamera(); break; }

@@ -89,3 +89,14 @@ dl.kv dd { margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; wor
 .ocr-cands button.picked { background: var(--main); color: #fff; }
 .ocr-cands button.picked small { color: #e0f2f1; }
 details pre { white-space: pre-wrap; font-size: 12px; background: #f3f4f6; padding: 8px; border-radius: 8px; max-height: 160px; overflow: auto; }
+
+/* 초점·확대 */
+.camera { cursor: pointer; touch-action: manipulation; }
+.focus-ring { position: absolute; width: 70px; height: 70px; margin: -35px 0 0 -35px; border: 2px solid #facc15; border-radius: 50%; opacity: 0; pointer-events: none; }
+.focus-ring.show { animation: focus-pop .9s ease-out; }
+@keyframes focus-pop { 0% { opacity: 1; transform: scale(1.4); } 40% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+.cam-tools { position: absolute; top: 8px; right: 8px; left: 8px; display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.cam-tools[hidden] { display: none; }
+.cam-tools button { padding: 6px 10px; border-radius: 99px; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 14px; }
+.zoom-btns { display: flex; gap: 4px; }
+.zoom-btns button.on { background: #facc15; color: #111; font-weight: 700; }
