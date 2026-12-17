@@ -386,6 +386,7 @@ async function handleScan(raw, format) {
     ingredient: product?.ingredient || '',
     spec: product?.spec || '',
     pack: product?.pack || '',
+    itemSeq: product?.itemSeq || '',
     cancel: product?.cancel || '',
     expiry: r.expiry,
     expiryManual: false,
@@ -466,8 +467,11 @@ function renderResult(e, ms) {
         <input type="text" name="pname" placeholder="제품명을 입력하면 이 기기에 등록됩니다" required>
         <button>등록</button>
       </form>` : ''}
+    ${known ? `<div class="drug-info"><div class="muted">💊 성분·함량 / 용법용량 불러오는 중…</div></div>` : ''}
     <div class="muted" style="margin-top:8px;font-size:12px">${new Date().toLocaleTimeString('ko-KR')} · 조회 ${ms.toFixed(0)}ms</div>
   </div>`;
+
+  if (known) loadDrugInfo(e, box.querySelector('.drug-info'));
 
   box.querySelectorAll('form').forEach((f) =>
     f.addEventListener('submit', async (ev) => {
@@ -634,6 +638,71 @@ $('clearDbBtn').addEventListener('click', async () => {
   store.saveSettings(settings);
   updateDbCount();
 });
+
+// ---------------- 성분·함량 / 용법용량 (식약처 허가정보, 서버 함수 /api/drug 경유) ----------------
+const INFO_KEY = 'med-barcode-druginfo';
+const INFO_TTL = 30 * 24 * 3600 * 1000; // 30일
+function infoCache() {
+  try { return JSON.parse(localStorage.getItem(INFO_KEY)) || {}; } catch { return {}; }
+}
+function saveInfo(k, data) {
+  const c = infoCache();
+  c[k] = { t: Date.now(), data };
+  const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t);
+  for (const old of keys.slice(300)) delete c[old]; // 최근 300개만 보관
+  try { localStorage.setItem(INFO_KEY, JSON.stringify(c)); } catch {}
+}
+
+function drugLinks(e, seq) {
+  const name = (e.name || '').replace(/\(.*$/, '');
+  const links = [];
+  if (seq) links.push(`<a href="https://nedrug.mfds.go.kr/pbp/CCBBB01/getItemDetail?itemSeq=${encodeURIComponent(seq)}" target="_blank" rel="noopener">의약품안전나라 허가정보</a>`);
+  if (name) links.push(`<a href="https://www.health.kr/searchDrug?drugName=${encodeURIComponent(name)}" target="_blank" rel="noopener">약학정보원에서 검색</a>`);
+  return links.length ? `<div class="drug-links">${links.join(' · ')}</div>` : '';
+}
+
+async function loadDrugInfo(e, el) {
+  if (!el) return;
+  const k = e.itemSeq || e.code13 || e.gtin;
+  const cached = infoCache()[k];
+  if (cached && Date.now() - cached.t < INFO_TTL) return renderDrugInfo(e, el, cached.data);
+  if (!navigator.onLine) {
+    el.innerHTML = `<div class="muted">오프라인 — 성분·용법용량은 인터넷 연결 시 불러옵니다.</div>${drugLinks(e, e.itemSeq)}`;
+    return;
+  }
+  const q = new URLSearchParams();
+  if (e.itemSeq) q.set('seq', e.itemSeq);
+  else q.set('name', e.name);
+  if (e.code13) q.set('code', e.code13);
+  try {
+    const res = await fetch('api/drug?' + q);
+    const data = await res.json().catch(() => ({ error: 'bad', message: '서버 응답 오류' }));
+    if (!res.ok || data.error) {
+      const msg = data.error === 'no_key' ? '허가정보 연결 준비 중(서버 인증키 미설정)' : data.message || '불러오지 못함';
+      el.innerHTML = `<div class="muted">💊 ${esc(msg)}</div>${drugLinks(e, e.itemSeq)}`;
+      return;
+    }
+    saveInfo(k, data);
+    renderDrugInfo(e, el, data);
+  } catch {
+    el.innerHTML = `<div class="muted">💊 허가정보를 불러오지 못했습니다.</div>${drugLinks(e, e.itemSeq)}`;
+  }
+}
+
+function renderDrugInfo(e, el, d) {
+  const ingr = d.ingredients?.length
+    ? `<ul class="ingr">${d.ingredients.map((x) => `<li>${esc(x.name)} <b>${esc(x.amount)}${esc(x.unit)}</b></li>`).join('')}</ul>
+       ${d.ingredients[0].total ? `<div class="muted">(${esc(d.ingredients[0].total)})</div>` : ''}`
+    : d.ingredientsText ? `<div>${esc(d.ingredientsText)}</div>` : '<div class="muted">정보 없음</div>';
+  const dose = d.dosage ? `<div class="dose">${esc(d.dosage).replace(/\n/g, '<br>')}</div>` : '<div class="muted">정보 없음</div>';
+  const nameNote = d.matchedBy === 'item_name' && d.itemName && d.itemName !== e.name ? `<div class="warn">제품명으로 찾은 결과입니다: ${esc(d.itemName)} — 제품이 맞는지 확인하세요.</div>` : '';
+  el.innerHTML = `
+    <details open><summary>💊 성분·함량</summary>${ingr}</details>
+    <details><summary>📋 용법·용량</summary>${dose}</details>
+    ${nameNote}
+    <div class="muted src">출처: ${esc(d.source)} · 품목기준코드 ${esc(d.itemSeq)}. 최신 허가사항과 처방을 우선하세요.</div>
+    ${drugLinks(e, d.itemSeq || e.itemSeq)}`;
+}
 
 // ---------------- 내장 표준코드 (data/products.json) ----------------
 // 앱과 함께 배포된 표준코드 목록을 처음 한 번(또는 버전이 바뀌었을 때만) 받아 기기에 저장합니다.

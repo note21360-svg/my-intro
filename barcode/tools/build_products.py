@@ -32,8 +32,9 @@ COLUMN_RULES = {
     "qty": ["제품총수량", "총수량", "포장수량", "포장단위", "포장량"],
     "packType": ["포장형태", "포장단위형태", "포장종류"],
     "cancel": ["취소일자", "표준코드취소일자", "취소일"],
+    "itemSeq": ["품목기준코드", "품목일련번호"],
 }
-FIELDS = ["code", "name", "company", "category", "ingredient", "spec", "pack", "cancel"]
+FIELDS = ["code", "name", "company", "category", "ingredient", "spec", "pack", "cancel", "itemSeq"]
 
 
 def cell_text(v):
@@ -130,6 +131,7 @@ def main():
         pack = " · ".join(dict.fromkeys(x for x in (get("qty"), get("packType")) if x and x != "0"))
         values = {k: get(k) for k in FIELDS[1:]}
         values["pack"] = pack
+        values["itemSeq"] = re.sub(r"\D", "", values["itemSeq"])  # 식약처 품목기준코드 (허가정보 조회용)
         item = [code] + [values[k] for k in FIELDS[1:]]
         old = products.get(code)
         ci = FIELDS.index("cancel")

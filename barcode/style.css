@@ -107,3 +107,11 @@ details pre { white-space: pre-wrap; font-size: 12px; background: #f3f4f6; paddi
 .file-btn { display: block; position: relative; overflow: hidden; text-align: center; padding: 14px; border: 2px dashed var(--main); border-radius: 12px; color: var(--main); font-weight: 700; cursor: pointer; margin: 8px 0; }
 .file-btn input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 100px; }
 p.warn[hidden] { display: none; }
+
+/* 성분·함량 / 용법용량 */
+.drug-info { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 14px; }
+.drug-info summary { font-weight: 700; cursor: pointer; padding: 4px 0; }
+.drug-info .ingr { margin: 4px 0 4px 18px; padding: 0; }
+.drug-info .dose { white-space: normal; line-height: 1.5; max-height: 320px; overflow: auto; background: #f8fafc; padding: 8px; border-radius: 8px; }
+.drug-info .src { font-size: 12px; margin-top: 6px; }
+.drug-links { margin-top: 6px; font-size: 13px; }

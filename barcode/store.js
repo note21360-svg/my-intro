@@ -112,6 +112,7 @@ const COLUMN_RULES = {
   qty: ['제품총수량', '총수량', '포장수량', '포장단위', '포장량'],
   packType: ['포장형태', '포장단위형태', '포장종류'],
   cancel: ['취소일자', '표준코드취소일자', '취소일'],
+  itemSeq: ['품목기준코드', '품목일련번호'],
 };
 
 /** 머리줄에서 각 항목이 몇 번째 열인지 찾기 */
@@ -171,6 +172,7 @@ export function rowsToProducts(allRows) {
       spec: get('spec'),
       pack: packText(get('qty'), get('packType')),
       cancel: get('cancel'),
+      itemSeq: get('itemSeq').replace(/\D/g, ''),
       source: 'csv',
     });
   }

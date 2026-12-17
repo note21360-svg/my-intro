@@ -42,6 +42,23 @@ python3 -m http.server 8080
 
 DB에 없는 코드는 스캔 화면에서 제품명을 직접 입력해 등록할 수 있습니다.
 
+## 성분·함량 / 용법용량 (식약처 허가정보)
+
+DB에 있는 제품을 스캔하면 결과 아래에 **성분·함량**과 **용법·용량**이 나옵니다.
+
+- 출처: 식품의약품안전처 「의약품 제품 허가정보」 API (공공데이터포털, `DrugPrdtPrmsnInfoService07/getDrugPrdtPrmsnDtlInq06`)
+- 앱 → `api/drug.js`(Vercel 서버 함수) → 공공데이터포털 순서로 조회합니다. 인증키가 앱에 노출되지 않도록 서버 함수가 중간에서 호출합니다.
+- 표준코드 파일에 `품목기준코드` 열이 있으면 그 코드로 정확히 찾고, 없으면 제품명으로 찾습니다(이때는 "제품명으로 찾은 결과" 경고 표시).
+- 한 번 본 정보는 휴대폰에 30일 보관(최근 300개), 서버도 하루 캐시합니다.
+- 인증키가 없거나 조회에 실패해도 **의약품안전나라 / 약학정보원 바로가기 링크**는 표시됩니다.
+
+### 인증키 설정 (처음 한 번)
+
+1. 공공데이터포털(data.go.kr)에서 "식품의약품안전처_의약품 제품 허가정보"를 **활용신청**하고 일반 인증키를 받습니다.
+2. Vercel → med-barcode 프로젝트 → Settings → Environment Variables에서
+   이름 `DATA_GO_KR_KEY`, 값 = 인증키(Encoding·Decoding 아무거나)를 Production에 추가합니다.
+3. 다시 배포하면 적용됩니다. (키는 코드나 채팅에 넣지 마세요)
+
 ## 사진으로 유효기한 읽기 (OCR)
 
 1D 바코드(일반약)는 유효기한이 바코드에 없으므로, 스캔 결과의 **📷 사진으로 읽기**를 눌러 상자의 날짜 부분을 찍습니다.
@@ -68,6 +85,7 @@ DB에 없는 코드는 스캔 화면에서 제품명을 직접 입력해 등록�
 | `sw.js`, `manifest.webmanifest` | 오프라인 실행·홈 화면 설치 |
 | `vendor/` | 바코드 인식 엔진 (ZXing WebAssembly, `barcode-detector` 3.2.6) |
 | `tools/build_products.py` | 표준코드 파일(.xlsx/.csv) → `data/products.json`, `data/meta.json` 변환 (Python) |
+| `api/drug.js` | 식약처 허가정보 조회 서버 함수 (성분·함량, 용법용량) |
 | `data/` | 내장 표준코드 데이터 (변환기로 생성) |
 | `vendor/tesseract/` | OCR 엔진 (`tesseract.js` 7.0.0, 언어 데이터 kor·eng `4.0.0_best_int`) |
 
