@@ -27,9 +27,16 @@
 
 ### 1. Supabase
 
-1. 새 프로젝트를 만든다.
-2. 인증 설정에서 구글 로그인을 켠다. 구글 클라우드 콘솔에서 OAuth 클라이언트를 만들어 연결한다 (세부 순서는 Claude Code가 안내).
-3. 테이블과 보안 정책은 Claude Code가 만든 설정을 적용한다.
+1. 새 프로젝트를 만든다. 지역은 Northeast Asia (Seoul).
+2. **SQL Editor**에서 `supabase/migrations/` 폴더의 SQL 파일을 번호 순서대로 붙여넣고 Run 한다.
+   - `0001_households_members.sql`: 가계·구성원 테이블과 행 단위 보안
+3. **구글 로그인**
+   1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
+   2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.
+   3. Supabase → Authentication → Sign In / Providers → Google을 켜고 클라이언트 ID와 보안 비밀을 넣는다.
+4. **Authentication → URL Configuration**
+   - Site URL: `https://myhousehold-accountbook.vercel.app`
+   - Redirect URLs: `https://myhousehold-accountbook.vercel.app/auth/callback` (로컬 개발 시 `http://localhost:3000/auth/callback`도 추가)
 
 ### 2. Vercel
 
@@ -43,15 +50,23 @@
 
 ### 3. 환경변수 (값은 절대 커밋 금지)
 
-- Supabase 프로젝트 주소, 공개 키, 서버 전용 키
-- 웹 푸시용 키 한 쌍
-- 정기 작업(Cron) 보호용 비밀값
+Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은 뒤 **Redeploy** 한다.
 
-> 정확한 변수 이름은 구현한 뒤 Claude Code가 이 목록을 갱신한다.
+| 이름 | 값 | 어디서 |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 주소 | Supabase 상단 Connect 또는 Project Settings |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 공개 키 (`sb_publishable_…`, 예전 anon 키도 가능) | Project Settings → API Keys |
+| `SUPABASE_SECRET_KEY` | 서버 전용 키 (`sb_secret_…`, 예전 service_role 키도 가능). Vercel에서 **Sensitive**로 저장 | Project Settings → API Keys |
+| `HOUSEHOLD_OWNER_EMAIL` | 가계 주인의 구글 이메일. 이 계정이 처음 로그인하면 가계가 만들어진다 | 직접 입력 |
+
+나중에 추가될 것: 웹 푸시용 키 한 쌍, 정기 작업(Cron) 보호용 비밀값.
+
+- 가계 구성원이 아닌 구글 계정은 로그인해도 바로 로그아웃되고 '등록되지 않은 계정' 안내가 나온다.
+- 아내 계정은 4단계의 초대 기능으로 추가한다.
 
 ### 4. 초기 설정 (앱 안에서)
 
-1. 구글 로그인을 하면 '우리집가계부' 가계가 생성된다.
+1. `HOUSEHOLD_OWNER_EMAIL`의 구글 계정으로 로그인하면 '우리집가계부' 가계가 생성된다.
 2. 설정 → 내 정보에서 **본인 이름**을 입력한다. 이 이름으로 내 계좌 간 이체를 알아낸다.
 3. 설정 → 예산에서 **월 저축액**을 확인한다 (기본 1,500,000원).
 4. **2026년 12월 수입을 직접 입력**한다. 그래야 2027년 1월 예산이 계산된다.

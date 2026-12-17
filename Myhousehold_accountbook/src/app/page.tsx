@@ -1,124 +1,94 @@
-// 1단계 첫 단위: 예산 규칙 확인용 화면.
-// 로그인·DB를 붙이기 전, PRD 13장 예시 숫자가 화면에서 맞게 계산되는지 눈으로 확인한다.
-// 실제 대시보드가 생기면 이 화면은 대시보드로 바뀐다.
+// 첫 화면. 지금은 로그인·가계 확인용이고, 대시보드 단위에서 대시보드로 바뀐다.
 
-import { toKstDate } from "@/lib/kst";
+import Link from "next/link";
+import { Suspense } from "react";
+import { signOut } from "@/app/actions";
+import { SetupNeeded } from "@/components/SetupNeeded";
 import { formatWon } from "@/lib/money";
-import {
-  type IncomeForBudget,
-  dailyBudget,
-  monthlyBudget,
-  weeklyBudget,
-} from "@/lib/budget";
+import { getPublicSupabaseEnv } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
 
-const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
-  amount,
-  depositDate,
-  countAsPrevMonth,
-  countedMember: true,
-});
+type MemberRow = {
+  email: string;
+  display_name: string | null;
+  is_income_counted: boolean;
+  households: { name: string; monthly_saving: number } | null;
+};
 
-type Check = { title: string; rows: { label: string; value: string; expected: string }[] };
+function SignOutButton() {
+  return (
+    <form action={signOut}>
+      <button
+        type="submit"
+        className="h-12 w-full rounded-2xl border border-gray-300 text-base font-medium active:bg-gray-100"
+      >
+        로그아웃
+      </button>
+    </form>
+  );
+}
 
-function buildChecks(): Check[] {
-  const dec = [inc(4_500_000, "2026-12-24")];
-  const jan = monthlyBudget("2027-01", dec);
+async function HomeContent() {
+  if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
-  const off = monthlyBudget("2027-01", [...dec, inc(500_000, "2027-01-03", false)]);
-  const on = monthlyBudget("2027-01", [...dec, inc(500_000, "2027-01-03", true)]);
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("members")
+    .select("email, display_name, is_income_counted, households(name, monthly_saving)")
+    .maybeSingle<MemberRow>();
 
-  const low = monthlyBudget("2027-01", [inc(1_200_000, "2026-12-10")]);
+  if (!data || !data.households) {
+    return (
+      <div className="space-y-4">
+        <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
+          이 가계에 등록되지 않은 계정이에요.
+        </p>
+        <SignOutButton />
+      </div>
+    );
+  }
 
-  const spring = [inc(4_600_000, "2027-02-25"), inc(4_000_000, "2027-03-25")];
-  const mar = monthlyBudget("2027-03", spring);
-  const apr = monthlyBudget("2027-04", spring);
-  const crossWeek = weeklyBudget("2027-04-01", (m) => monthlyBudget(m, spring));
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-gray-200 p-4">
+        <p className="text-sm text-gray-500">가계</p>
+        <p className="text-xl font-bold">{data.households.name}</p>
+        <dl className="mt-3 space-y-2 text-sm">
+          <div className="flex justify-between gap-3">
+            <dt className="text-gray-600">내 계정</dt>
+            <dd className="truncate">{data.display_name ?? data.email}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-gray-600">월 저축액</dt>
+            <dd className="font-semibold tabular-nums">{formatWon(data.households.monthly_saving)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-gray-600">수입 집계 대상</dt>
+            <dd>{data.is_income_counted ? "예" : "아니오"}</dd>
+          </div>
+        </dl>
+      </div>
 
-  return [
-    {
-      title: "① 12월 수입 450만 원 → 1월 예산",
-      rows: [
-        { label: "1월 예산", value: formatWon(jan), expected: "3,000,000원" },
-        { label: "1월 하루 예산", value: formatWon(dailyBudget("2027-01", jan)), expected: "96,774원" },
-        {
-          label: "7일 주 예산",
-          value: formatWon(weeklyBudget("2027-01-13", (m) => monthlyBudget(m, dec))),
-          expected: "677,419원",
-        },
-      ],
-    },
-    {
-      title: "② 1월 3일 월급 50만 원, '전달 수입' 스위치",
-      rows: [
-        { label: "스위치 끔", value: formatWon(off), expected: "3,000,000원" },
-        { label: "스위치 켬", value: formatWon(on), expected: "3,500,000원" },
-      ],
-    },
-    {
-      title: "③ 전달 수입 120만 원",
-      rows: [{ label: "월 예산", value: formatWon(low), expected: "0원" }],
-    },
-    {
-      title: "④ 3/29(월)~4/4(일) 달이 바뀌는 주",
-      rows: [
-        { label: "3월 하루 예산 (310만÷31)", value: formatWon(dailyBudget("2027-03", mar)), expected: "100,000원" },
-        { label: "4월 하루 예산 (250만÷30)", value: formatWon(dailyBudget("2027-04", apr)), expected: "83,333원" },
-        { label: "주 예산 (3일+4일)", value: formatWon(crossWeek), expected: "633,333원" },
-      ],
-    },
-    {
-      title: "⑤ 밤 23시 50분(한국) 결제 날짜",
-      rows: [
-        {
-          label: "UTC 14:50 = 한국 23:50",
-          value: toKstDate(new Date("2027-01-31T14:50:00Z")),
-          expected: "2027-01-31",
-        },
-      ],
-    },
-  ];
+      <Link
+        href="/check"
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
+      >
+        예산 규칙 확인 화면
+      </Link>
+
+      <SignOutButton />
+    </div>
+  );
 }
 
 export default function Home() {
-  const checks = buildChecks();
-  const allOk = checks.every((c) => c.rows.every((r) => r.value === r.expected));
-
   return (
     <main className="px-4 py-6">
       <h1 className="text-2xl font-bold">우리집가계부</h1>
-      <p className="mt-1 text-sm text-gray-500">1단계 · 예산 규칙 확인 화면 (임시)</p>
-
-      <div
-        className={`mt-5 rounded-2xl px-4 py-4 text-base font-semibold ${
-          allOk ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"
-        }`}
-      >
-        {allOk ? "✅ PRD 예시 숫자가 모두 맞아요" : "❌ 맞지 않는 숫자가 있어요"}
-      </div>
-
-      <ul className="mt-5 space-y-4">
-        {checks.map((c) => (
-          <li key={c.title} className="rounded-2xl border border-gray-200 p-4">
-            <h2 className="text-base font-semibold">{c.title}</h2>
-            <dl className="mt-3 space-y-2">
-              {c.rows.map((r) => {
-                const ok = r.value === r.expected;
-                return (
-                  <div key={r.label} className="flex items-baseline justify-between gap-3">
-                    <dt className="text-sm text-gray-600">{r.label}</dt>
-                    <dd className="text-right">
-                      <span className="text-lg font-bold tabular-nums">{r.value}</span>
-                      <span className={`ml-1 ${ok ? "text-green-600" : "text-red-600"}`}>
-                        {ok ? "✓" : `✗ (기대 ${r.expected})`}
-                      </span>
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-          </li>
-        ))}
-      </ul>
+      <p className="mt-1 mb-5 text-sm text-gray-500">로그인·가계 확인 (임시 첫 화면)</p>
+      <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
+        <HomeContent />
+      </Suspense>
     </main>
   );
 }
