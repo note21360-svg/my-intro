@@ -14,6 +14,7 @@
 
 import { mkdir, writeFile, rm } from 'node:fs/promises';
 import { docToText, parseMaterials } from '../api/drug.js';
+import { splitEng, parseMainKo, buildEngDict, assignEnglish } from './ingr-english.mjs';
 
 const BASE = process.env.DRUGINFO_API || 'https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08/getDrugPrdtPrmsnDtlInq08';
 const OUT = new URL('../data/druginfo/', import.meta.url);
@@ -72,14 +73,18 @@ if (first.items[0]) console.log('[druginfo] 응답 항목 이름:', Object.keys(
 const byCode = {}; // 바코드 → 품목기준코드
 const bySeq = {}; // 품목기준코드 → 정보
 let failed = 0;
-let samples = 0;
+const engRows = []; // 영문 성분 사전용 (바코드 없는 품목도 포함)
+const engBySeq = new Map();
 
 function take(items) {
   for (const it of items) {
     const seq = String(it.ITEM_SEQ || '');
+    const ingr = parseMaterials(it.MATERIAL_NAME);
+    const er = { mainKo: parseMainKo(it.MAIN_ITEM_INGR), eng: splitEng(it.MAIN_INGR_ENG), materials: ingr.map((x) => x.name) };
+    if (er.eng.length) engRows.push(er);
     const codes = barcodes(it.BAR_CODE);
     if (!seq || !codes.length) continue; // 바코드가 없는 품목(원료의약품 등)은 스캔할 일이 없으므로 제외
-    const ingr = parseMaterials(it.MATERIAL_NAME);
+    engBySeq.set(seq, er);
     const cancel = it.CANCEL_NAME && it.CANCEL_NAME !== '정상' ? String(it.CANCEL_NAME) : '';
     bySeq[seq] = [
       String(it.ITEM_NAME || ''),
@@ -92,15 +97,6 @@ function take(items) {
       String(it.ETC_OTC_CODE || ''),
       String(it.MAIN_INGR_ENG || ''),
     ];
-    if (samples < 6 && ingr.length > 1) {
-      // 영문 성분명 형식 확인용 표본(공개 자료) — 빌드 로그에서 확인
-      samples++;
-      console.log('[druginfo] 표본', seq, JSON.stringify({
-        MATERIAL_NAME: String(it.MATERIAL_NAME || '').slice(0, 300),
-        MAIN_INGR_ENG: it.MAIN_INGR_ENG, MAIN_ITEM_INGR: it.MAIN_ITEM_INGR, INGR_NAME: String(it.INGR_NAME || '').slice(0, 200),
-        PACK_UNIT: it.PACK_UNIT, ETC_OTC_CODE: it.ETC_OTC_CODE,
-      }));
-    }
     // 같은 바코드가 여러 품목에 있으면 취소되지 않은 품목을 우선
     for (const c of codes) if (!byCode[c] || !cancel) byCode[c] = seq;
   }
@@ -122,6 +118,16 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: PARALLEL }, worker));
+
+// 한글 성분 → 영문 성분 짝짓기 (성분 목록 [한글, 분량, 단위] 뒤에 영문을 붙임)
+const dict = buildEngDict(engRows);
+let nIngr = 0, nEng = 0;
+for (const [seq, er] of engBySeq) {
+  const rec = bySeq[seq];
+  const eng = assignEnglish(er.materials, er.mainKo, er.eng, dict);
+  rec[2] = rec[2].map((t, i) => { nIngr++; if (eng[i]) nEng++; return eng[i] ? [...t, eng[i]] : t; });
+}
+console.log(`[druginfo] 영문 성분명: 사전 ${dict.code.size}코드, 성분 ${nEng}/${nIngr}개에 영문명 연결`);
 
 const nSeq = Object.keys(bySeq).length;
 const nCode = Object.keys(byCode).length;

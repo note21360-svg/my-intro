@@ -700,7 +700,7 @@ async function bundledDrugInfo(e) {
   const [itemName, entp, ingr, total, dosage, cancel, pack = '', etcOtc = '', eng = ''] = r;
   return {
     v: INFO_VER, itemSeq: seq, itemName, entp, cancel, dosage, matchedBy, pack, etcOtc, eng,
-    ingredients: ingr.map(([name, amount, unit], i) => ({ name, amount, unit, total: i === 0 ? total : '' })),
+    ingredients: ingr.map(([name, amount, unit, eng], i) => ({ name, amount, unit, eng: eng || undefined, total: i === 0 ? total : '' })),
     ingredientsText: '',
     source: `${meta.source} · 수집일 ${meta.version}`,
   };

@@ -13,19 +13,17 @@ export function shortUnit(s) {
   return out;
 }
 
-/** 성분 목록 + 영문 주성분 문자열 → 성분마다 eng(영문명) 추가.
- *  개수가 같을 때만 순서대로 짝짓는다(틀리게 짝짓는 것보다 따로 보여주는 편이 안전). */
+/** 성분 목록(이미 eng가 붙어 있을 수 있음) + 영문 주성분 문자열 → {list, extra}
+ *  영문 주성분은 알파벳순이라 한글 순서와 다르므로 순서로 짝짓지 않는다.
+ *  (짝짓기는 수집 단계에서 성분 사전으로 함) 성분이 하나뿐일 때만 바로 짝짓는다.
+ *  extra: 어느 성분에도 붙지 않은 영문명 목록 */
 export function withEnglish(ingredients, engRaw) {
   const list = (ingredients || []).map((x) => ({ ...x }));
-  const raw = String(engRaw || '').trim();
-  if (!raw) return { list, extra: '' };
-  const sep = raw.includes('/') ? '/' : raw.includes('|') ? '|' : raw.includes(';') ? ';' : null;
-  const eng = (sep ? raw.split(sep) : [raw]).map((x) => x.trim()).filter(Boolean);
-  if (eng.length === list.length) {
-    eng.forEach((e, i) => (list[i].eng = e));
-    return { list, extra: '' };
-  }
-  return { list, extra: eng.join(', ') };
+  const eng = String(engRaw || '').split('/').map((x) => x.trim()).filter(Boolean);
+  if (list.length === 1 && eng.length === 1 && !list[0].eng) list[0].eng = eng[0];
+  const used = new Set(list.map((x) => (x.eng || '').toLowerCase()).filter(Boolean));
+  const extra = eng.filter((e) => !used.has(e.toLowerCase()));
+  return { list, extra: list.every((x) => x.eng) ? '' : extra.join(', ') };
 }
 
 const AGE_WORD = /(만\s*)?\d+\s*(개월|세)|성인|소아|어린이|청소년|고령자|노인|영아|유아|신생아|임부|체중/;

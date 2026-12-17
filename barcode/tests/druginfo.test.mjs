@@ -35,12 +35,15 @@ test('용량 없는 글은 빈 배열', () => {
   assert.deepEqual(summarizeDosage(''), []);
 });
 
-test('영문 성분명 짝짓기', () => {
-  const ing = [{ name: '아세트아미노펜' }, { name: '카페인무수물' }];
-  assert.equal(withEnglish(ing, 'Acetaminophen/Caffeine Anhydrous').list[1].eng, 'Caffeine Anhydrous');
-  const bad = withEnglish(ing, 'Acetaminophen');
-  assert.equal(bad.list[0].eng, undefined);
-  assert.equal(bad.extra, 'Acetaminophen');
+test('영문 성분명: 순서로 짝짓지 않음', () => {
+  const ing = [{ name: '포도당' }, { name: '염화나트륨' }];
+  const r = withEnglish(ing, 'Glucose/Sodium Chloride');
+  assert.equal(r.list[0].eng, undefined);
+  assert.equal(r.extra, 'Glucose, Sodium Chloride');
+  const one = withEnglish([{ name: '아세트아미노펜' }], 'Acetaminophen');
+  assert.equal(one.list[0].eng, 'Acetaminophen');
+  const pre = withEnglish([{ name: '포도당', eng: 'Glucose' }, { name: '염화나트륨', eng: 'Sodium Chloride' }], 'Glucose/Sodium Chloride');
+  assert.equal(pre.extra, '');
 });
 
 test('단위 줄이기', () => {
