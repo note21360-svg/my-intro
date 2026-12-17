@@ -71,7 +71,7 @@ export default async function handler(req, res) {
   const seq = (url.searchParams.get('seq') || '').replace(/\D/g, '');
   const name = (url.searchParams.get('name') || '').trim().slice(0, 100);
   const code = (url.searchParams.get('code') || '').replace(/\D/g, '');
-  const key = process.env.DATA_GO_KR_KEY;
+  const key = (process.env.DATA_GO_KR_KEY || '').trim().replace(/^["']|["']$/g, ''); // 붙여넣을 때 들어간 공백·따옴표 제거
 
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   if (!key) {
