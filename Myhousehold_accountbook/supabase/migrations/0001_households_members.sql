@@ -71,27 +71,46 @@ create policy members_update_self on public.members
   );
 
 -- 가계·구성원 추가와 삭제는 화면에서 직접 하지 않는다(정책 없음 = 거부).
--- 첫 가계 생성은 아래 함수로만, 서버(비밀 키)에서만 호출한다.
 
--- ── 가계 주인의 첫 로그인: 가계 + 구성원 생성 ───────────
-create or replace function public.bootstrap_owner_household(
-  p_user_id uuid,
-  p_email text,
-  p_display_name text
-)
+-- ── 가계 주인 이메일 (1행) ──────────────────────────
+-- 화면·API에서는 읽을 수도 고칠 수도 없다(정책 없음). SQL Editor에서만 넣는다.
+create table if not exists public.app_owner (
+  id boolean primary key default true check (id),
+  owner_email text not null
+);
+alter table public.app_owner enable row level security;
+
+-- 예전 버전에서 만든 함수 정리
+drop function if exists public.bootstrap_owner_household(uuid, text, text);
+
+-- ── 로그인 직후 호출: 내 가계 id를 돌려준다 ──────────────
+-- 이미 구성원이면 그 가계, 아니고 '구글로 로그인한 가계 주인 이메일'이면 가계를 새로 만든다.
+-- 둘 다 아니면 null (등록되지 않은 계정).
+create or replace function public.claim_household()
 returns uuid
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  v_uid uuid := auth.uid();
+  v_claims jsonb := auth.jwt();
+  v_email text := lower(coalesce(v_claims ->> 'email', ''));
   v_household_id uuid;
 begin
-  select household_id into v_household_id
-  from public.members where user_id = p_user_id;
+  if v_uid is null then
+    return null;
+  end if;
 
+  select household_id into v_household_id
+  from public.members where user_id = v_uid;
   if v_household_id is not null then
     return v_household_id;
+  end if;
+
+  if coalesce(v_claims -> 'app_metadata' ->> 'provider', '') <> 'google'
+     or not exists (select 1 from public.app_owner where lower(owner_email) = v_email) then
+    return null;
   end if;
 
   insert into public.households default values
@@ -99,11 +118,20 @@ begin
 
   -- 동시에 두 번 불려도 user_id unique 때문에 두 번째는 실패하고 통째로 되돌려진다.
   insert into public.members (household_id, user_id, email, display_name)
-  values (v_household_id, p_user_id, p_email, p_display_name);
+  values (
+    v_household_id,
+    v_uid,
+    v_email,
+    coalesce(v_claims -> 'user_metadata' ->> 'full_name', v_claims -> 'user_metadata' ->> 'name')
+  );
 
   return v_household_id;
 end;
 $$;
 
-revoke all on function public.bootstrap_owner_household(uuid, text, text) from public, anon, authenticated;
-grant execute on function public.bootstrap_owner_household(uuid, text, text) to service_role;
+revoke all on function public.claim_household() from public, anon;
+grant execute on function public.claim_household() to authenticated;
+
+-- 가계 주인 이메일 넣기 (예시, 실제 값으로 바꿔 한 번 실행):
+-- insert into public.app_owner (owner_email) values ('본인@gmail.com')
+--   on conflict (id) do update set owner_email = excluded.owner_email;
