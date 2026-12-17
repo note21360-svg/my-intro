@@ -467,11 +467,11 @@ function renderResult(e, ms) {
         <input type="text" name="pname" placeholder="제품명을 입력하면 이 기기에 등록됩니다" required>
         <button>등록</button>
       </form>` : ''}
-    ${known ? `<div class="drug-info"><div class="muted">💊 성분·함량 / 용법용량 불러오는 중…</div></div>` : ''}
+    ${known || e.code13 ? `<div class="drug-info"><div class="muted">💊 성분·함량 / 용법용량 불러오는 중…</div></div>` : ''}
     <div class="muted" style="margin-top:8px;font-size:12px">${new Date().toLocaleTimeString('ko-KR')} · 조회 ${ms.toFixed(0)}ms</div>
   </div>`;
 
-  if (known) loadDrugInfo(e, box.querySelector('.drug-info'));
+  loadDrugInfo(e, box.querySelector('.drug-info'), known);
 
   box.querySelectorAll('form').forEach((f) =>
     f.addEventListener('submit', async (ev) => {
@@ -661,11 +661,49 @@ function drugLinks(e, seq) {
   return links.length ? `<div class="drug-links">${links.join(' · ')}</div>` : '';
 }
 
-async function loadDrugInfo(e, el) {
+// 배포 때 미리 수집해 둔 자료(data/druginfo/)에서 찾기 — 바코드 끝 두 자리로 나눈 조각 파일만 받는다
+const shardMemo = {};
+async function getShard(path) {
+  if (!(path in shardMemo)) {
+    shardMemo[path] = fetch(path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  }
+  return shardMemo[path];
+}
+let bundleMetaP;
+async function bundledDrugInfo(e) {
+  bundleMetaP ??= getShard('data/druginfo/meta.json');
+  const meta = await bundleMetaP;
+  if (!meta) return null;
+  let seq = '';
+  let matchedBy = 'item_seq';
+  if (e.code13) {
+    seq = (await getShard(`data/druginfo/b/${e.code13.slice(-2)}.json`))?.[e.code13] || '';
+    matchedBy = 'bar_code';
+  }
+  if (!seq && e.itemSeq) { seq = e.itemSeq; matchedBy = 'item_seq'; }
+  if (!seq) return null;
+  const r = (await getShard(`data/druginfo/i/${seq.slice(-2).padStart(2, '0')}.json`))?.[seq];
+  if (!r) return null;
+  const [itemName, entp, ingr, total, dosage, cancel] = r;
+  return {
+    itemSeq: seq, itemName, entp, cancel, dosage, matchedBy,
+    ingredients: ingr.map(([name, amount, unit], i) => ({ name, amount, unit, total: i === 0 ? total : '' })),
+    ingredientsText: '',
+    source: `${meta.source} · 수집일 ${meta.version}`,
+  };
+}
+
+async function loadDrugInfo(e, el, known = true) {
   if (!el) return;
   const k = e.itemSeq || e.code13 || e.gtin;
   const cached = infoCache()[k];
   if (cached && Date.now() - cached.t < INFO_TTL) return renderDrugInfo(e, el, cached.data);
+  const local = await bundledDrugInfo(e);
+  if (local) {
+    saveInfo(k, local);
+    return renderDrugInfo(e, el, local);
+  }
+  if (!known) { el.remove(); return; } // 제품 DB에도, 수집 자료에도 없는 코드
   if (!navigator.onLine) {
     el.innerHTML = `<div class="muted">오프라인 — 성분·용법용량은 인터넷 연결 시 불러옵니다.</div>${drugLinks(e, e.itemSeq)}`;
     return;
@@ -696,7 +734,10 @@ function renderDrugInfo(e, el, d) {
     : d.ingredientsText ? `<div>${esc(d.ingredientsText)}</div>` : '<div class="muted">정보 없음</div>';
   const dose = d.dosage ? `<div class="dose">${esc(d.dosage).replace(/\n/g, '<br>')}</div>` : '<div class="muted">정보 없음</div>';
   const nameNote = d.matchedBy === 'item_name' && d.itemName && d.itemName !== e.name ? `<div class="warn">제품명으로 찾은 결과입니다: ${esc(d.itemName)} — 제품이 맞는지 확인하세요.</div>` : '';
+  const title = !e.name && d.itemName ? `<div class="name" style="font-size:16px">${esc(d.itemName)}</div><div class="sub">${esc(d.entp || '')} · 허가정보에서 바코드로 찾음</div>` : '';
+  const cancel = d.cancel ? `<div class="warn">허가 상태: ${esc(d.cancel)}</div>` : '';
   el.innerHTML = `
+    ${title}${cancel}
     <details open><summary>💊 성분·함량</summary>${ingr}</details>
     <details><summary>📋 용법·용량</summary>${dose}</details>
     ${nameNote}
