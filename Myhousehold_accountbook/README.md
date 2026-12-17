@@ -34,6 +34,10 @@
 ### 2. Vercel
 
 1. 저장소를 Vercel 프로젝트로 연결한다.
+   - 프로젝트 이름: `myhousehold-accountbook`
+   - **Root Directory: `Myhousehold_accountbook`** (앱이 저장소 맨 위가 아니라 이 폴더에 있다)
+   - Framework: Next.js
+   - main 브랜치에 올라가면 자동으로 배포된다.
 2. 환경변수를 넣는다 (3번 참고).
 3. 배포 후 폰 크롬으로 접속해 '홈 화면에 추가'를 누른다. 앱 알림 권한을 허용한다.
 
