@@ -7,7 +7,7 @@
 // 사용: GET /api/drug?seq=품목기준코드  또는  /api/drug?name=제품명&code=표준코드
 // 응답: { itemSeq, itemName, entp, ingredients: [{name, amount, unit}], ingredientsText, dosage, source }
 
-const BASE = 'https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService07/getDrugPrdtPrmsnDtlInq06';
+const BASE = 'https://apis.data.go.kr/1471000/DrugPrdtPrmsnInfoService08/getDrugPrdtPrmsnDtlInq08';
 
 /** 허가정보 문서 XML(UD_DOC_DATA 등) → 읽기 쉬운 글자 */
 export function docToText(xml) {
