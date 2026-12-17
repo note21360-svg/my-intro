@@ -770,10 +770,8 @@ async function loadDrugInfo(e, el, known = true) {
 function ingrHtml(d) {
   const { list, extra } = withEnglish(d.ingredients, d.eng);
   if (!list.length) return d.ingredientsText ? `<div>${esc(d.ingredientsText)}</div>` : '<div class="muted">정보 없음</div>';
-  const total = list[0].total ? shortUnit(list[0].total).replace(/(정|캡슐|포|병|g|mL)(\d)/, '$1 $2') : '';
   return `<ul class="ingr">${list.map((x) => `<li><b>${esc(x.eng || x.name)}</b>${x.eng ? ` <span class="muted">${esc(x.name)}</span>` : ''} <span class="amt">${esc(shortUnit(`${x.amount} ${x.unit}`).trim())}</span></li>`).join('')}</ul>
-    ${extra ? `<div class="muted">영문 주성분: ${esc(extra)}</div>` : ''}
-    ${total ? `<div class="muted">기준: ${esc(total)}</div>` : ''}`;
+    ${extra ? `<div class="muted">영문 주성분: ${esc(extra)}</div>` : ''}`;
 }
 
 function doseHtml(d) {
@@ -879,19 +877,17 @@ async function renderCompare() {
       <button type="button" class="cmp-del" data-del="${esc(cmpKey(it.x))}" title="빼기">✕</button></th>`).join('');
   const body = rows.map((r) => `<tr class="${r.cls}"><th>${esc(r.label)}${r.ko ? `<div class="muted small">${esc(r.ko)}</div>` : ''}</th>${
     items.map((_, i) => `<td>${r.cells[i] ? esc(r.cells[i]) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('');
-  const basis = items.map((it) => `<td>${esc(it.d?.ingredients?.[0]?.total ? shortUnit(it.d.ingredients[0].total) : '-')}</td>`).join('');
   const dose = items.map((it) => `<td class="small">${doseCell(it.d)}</td>`).join('');
   const pack = items.map((it) => `<td class="small">${esc(it.x.pack || it.d?.pack || '-')}</td>`).join('');
   out.innerHTML = `${summary}
     <div class="cmp-wrap"><table class="cmp">
       <thead><tr><th>제품</th>${head}</tr></thead>
       <tbody>${body}
-        <tr class="sec"><th>기준(총량)</th>${basis}</tr>
         <tr class="sec"><th>용법·용량</th>${dose}</tr>
         <tr class="sec"><th>포장단위</th>${pack}</tr>
         ${items.some((it) => !it.d) ? `<tr><th>비고</th>${items.map((it) => `<td class="small">${it.d ? '' : '허가정보 없음'}</td>`).join('')}</tr>` : ''}
       </tbody></table></div>
-    <p class="muted small">함량은 각 제품의 기준(1정, 1캡슐, 1mL 등)당 양입니다. 기준이 다르면 직접 비교할 수 없습니다. 용법은 자동 요약입니다.</p>`;
+    <p class="muted small">함량은 제품별 허가 기준량당 값이라 제형이 다르면 직접 비교가 어려울 수 있습니다. 용법은 자동 요약입니다.</p>`;
 }
 
 // ---------------- 내장 표준코드 (data/products.json) ----------------
