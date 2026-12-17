@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/gs1.test.mjs tests/ocr-date.test.mjs tests/drug-api.test.mjs tests/druginfo.test.mjs tests/ingr-english.test.mjs"
+  }
+}
