@@ -117,6 +117,10 @@ export default async function handler(req, res) {
       ingredients,
       ingredientsText: ingredients.length ? '' : String(it.MAIN_ITEM_INGR || it.MATERIAL_NAME || ''),
       dosage: docToText(it.UD_DOC_DATA),
+      pack: String(it.PACK_UNIT || ''),
+      etcOtc: String(it.ETC_OTC_CODE || ''),
+      eng: String(it.MAIN_INGR_ENG || ''),
+      cancel: it.CANCEL_NAME && it.CANCEL_NAME !== '정상' ? String(it.CANCEL_NAME) : '',
       matchedBy: seq ? 'item_seq' : code && String(it.BAR_CODE || '').includes(code) ? 'bar_code' : 'item_name',
       source: '식품의약품안전처 의약품 제품 허가정보(공공데이터포털)',
     };

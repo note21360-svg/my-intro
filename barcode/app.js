@@ -2,6 +2,7 @@
 import { parseBarcode, expiryStatus, daysLeft, GS } from './gs1.js';
 import * as store from './store.js';
 import { extractExpiryCandidates } from './ocr-date.js';
+import { summarizeDosage, withEnglish, shortUnit } from './druginfo.js';
 
 const $ = (id) => document.getElementById(id);
 const settings = store.loadSettings();
@@ -13,6 +14,7 @@ document.querySelectorAll('.tabs button').forEach((b) =>
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
     if (b.dataset.tab === 'history') renderHistory();
+    if (b.dataset.tab === 'compare') renderCompare();
     if (b.dataset.tab !== 'scan') stopCamera();
   })
 );
@@ -398,6 +400,7 @@ async function handleScan(raw, format) {
   if (r.gtin) {
     history.unshift(entry);
     store.saveHistory(history);
+    if (settings.cmpAuto !== false) addCompare(entry);
     updateCounts();
   }
   renderResult(entry, performance.now() - t0);
@@ -468,10 +471,18 @@ function renderResult(e, ms) {
         <button>등록</button>
       </form>` : ''}
     ${known || e.code13 ? `<div class="drug-info"><div class="muted">💊 성분·함량 / 용법용량 불러오는 중…</div></div>` : ''}
+    <div class="cmp-note">${inCompare(e)
+      ? `⚖ 비교 목록 ${compareList.length}개 <button type="button" data-act="goCompare">비교 보기</button>`
+      : `<button type="button" data-act="addCompare">⚖ 비교에 담기</button>`}</div>
     <div class="muted" style="margin-top:8px;font-size:12px">${new Date().toLocaleTimeString('ko-KR')} · 조회 ${ms.toFixed(0)}ms</div>
   </div>`;
 
   loadDrugInfo(e, box.querySelector('.drug-info'), known);
+  box.querySelector('.cmp-note')?.addEventListener('click', (ev) => {
+    const act = ev.target.dataset?.act;
+    if (act === 'addCompare') { addCompare(e); renderResult(e, ms); }
+    if (act === 'goCompare') document.querySelector('.tabs button[data-tab="compare"]').click();
+  });
 
   box.querySelectorAll('form').forEach((f) =>
     f.addEventListener('submit', async (ev) => {
@@ -559,6 +570,7 @@ function renderHistory() {
       <button class="h-del" title="삭제">✕</button>
       <div class="h-name">${esc(h.name || '미등록 코드')} ${categoryTag(h.category)}</div>
       <div class="h-meta">${esc(h.time)} · ${esc(h.code13 || h.gtin)}</div>
+      ${h.pack ? `<div class="h-meta">포장단위 ${esc(h.pack.length > 60 ? h.pack.slice(0, 60) + '…' : h.pack)}${h.packSource === '허가' ? ' <span class="muted">(허가정보)</span>' : ''}</div>` : ''}
       <div class="h-meta">${h.expiry ? '유효기한 ' + expiryText(h) : '유효기한 없음'}
         ${h.lot ? ' · 제조번호 ' + esc(h.lot) : ''}${h.serial ? ' · 일련번호 ' + esc(h.serial) : ''}</div>
     </li>`
@@ -642,6 +654,7 @@ $('clearDbBtn').addEventListener('click', async () => {
 // ---------------- 성분·함량 / 용법용량 (식약처 허가정보, 서버 함수 /api/drug 경유) ----------------
 const INFO_KEY = 'med-barcode-druginfo';
 const INFO_TTL = 30 * 24 * 3600 * 1000; // 30일
+const INFO_VER = 2; // 저장 형식이 바뀌면 올려서 예전 저장분을 다시 받게 함
 function infoCache() {
   try { return JSON.parse(localStorage.getItem(INFO_KEY)) || {}; } catch { return {}; }
 }
@@ -684,30 +697,27 @@ async function bundledDrugInfo(e) {
   if (!seq) return null;
   const r = (await getShard(`data/druginfo/i/${seq.slice(-2).padStart(2, '0')}.json`))?.[seq];
   if (!r) return null;
-  const [itemName, entp, ingr, total, dosage, cancel] = r;
+  const [itemName, entp, ingr, total, dosage, cancel, pack = '', etcOtc = '', eng = ''] = r;
   return {
-    itemSeq: seq, itemName, entp, cancel, dosage, matchedBy,
+    v: INFO_VER, itemSeq: seq, itemName, entp, cancel, dosage, matchedBy, pack, etcOtc, eng,
     ingredients: ingr.map(([name, amount, unit], i) => ({ name, amount, unit, total: i === 0 ? total : '' })),
     ingredientsText: '',
     source: `${meta.source} · 수집일 ${meta.version}`,
   };
 }
 
-async function loadDrugInfo(e, el, known = true) {
-  if (!el) return;
+/** 성분·용법 자료 찾기: 기기 저장분 → 수집 자료 → 실시간 조회. 실패하면 {error, message} */
+async function fetchDrugInfo(e, known = true) {
   const k = e.itemSeq || e.code13 || e.gtin;
   const cached = infoCache()[k];
-  if (cached && Date.now() - cached.t < INFO_TTL) return renderDrugInfo(e, el, cached.data);
+  if (cached && Date.now() - cached.t < INFO_TTL && cached.data.v === INFO_VER) return cached.data;
   const local = await bundledDrugInfo(e);
   if (local) {
     saveInfo(k, local);
-    return renderDrugInfo(e, el, local);
+    return local;
   }
-  if (!known) { el.remove(); return; } // 제품 DB에도, 수집 자료에도 없는 코드
-  if (!navigator.onLine) {
-    el.innerHTML = `<div class="muted">오프라인 — 성분·용법용량은 인터넷 연결 시 불러옵니다.</div>${drugLinks(e, e.itemSeq)}`;
-    return;
-  }
+  if (!known) return { error: 'not_found' };
+  if (!navigator.onLine) return { error: 'offline', message: '오프라인 — 성분·용법용량은 인터넷 연결 시 불러옵니다.' };
   const q = new URLSearchParams();
   if (e.itemSeq) q.set('seq', e.itemSeq);
   else q.set('name', e.name);
@@ -716,33 +726,172 @@ async function loadDrugInfo(e, el, known = true) {
     const res = await fetch('api/drug?' + q);
     const data = await res.json().catch(() => ({ error: 'bad', message: '서버 응답 오류' }));
     if (!res.ok || data.error) {
-      const msg = data.error === 'no_key' ? '허가정보 연결 준비 중(서버 인증키 미설정)' : data.message || '불러오지 못함';
-      el.innerHTML = `<div class="muted">💊 ${esc(msg)}</div>${drugLinks(e, e.itemSeq)}`;
-      return;
+      return { error: data.error || 'bad', message: data.error === 'no_key' ? '허가정보 연결 준비 중(서버 인증키 미설정)' : data.message || '불러오지 못함' };
     }
+    data.v = INFO_VER;
     saveInfo(k, data);
-    renderDrugInfo(e, el, data);
+    return data;
   } catch {
-    el.innerHTML = `<div class="muted">💊 허가정보를 불러오지 못했습니다.</div>${drugLinks(e, e.itemSeq)}`;
+    return { error: 'network', message: '허가정보를 불러오지 못했습니다.' };
   }
 }
 
+/** 제품 DB에 없던 정보(제품명·포장단위 등)를 허가정보로 채워 기록에 저장 */
+function enrichEntry(e, d) {
+  let changed = false;
+  if (!e.name && d.itemName) { e.name = d.itemName; e.company ||= d.entp || ''; e.nameSource = '허가'; changed = true; }
+  if (!e.pack && d.pack) { e.pack = d.pack; e.packSource = '허가'; changed = true; }
+  if (!e.itemSeq && d.itemSeq) { e.itemSeq = d.itemSeq; changed = true; }
+  if (!e.category && d.etcOtc) { e.category = d.etcOtc; changed = true; }
+  if (changed && history.includes(e)) store.saveHistory(history);
+  return changed;
+}
+
+async function loadDrugInfo(e, el, known = true) {
+  if (!el) return;
+  const hadName = !!e.name;
+  const d = await fetchDrugInfo(e, known);
+  if (d.error === 'not_found' && !known) { el.remove(); return; } // 제품 DB에도, 수집 자료에도 없는 코드
+  if (d.error) {
+    el.innerHTML = `<div class="muted">💊 ${esc(d.message || '허가정보에서 찾지 못했습니다.')}</div>${drugLinks(e, e.itemSeq)}`;
+    return;
+  }
+  enrichEntry(e, d);
+  if (!hadName && e.name) {
+    const card = el.closest('.card');
+    const nameEl = card?.querySelector('.name');
+    if (nameEl) nameEl.textContent = e.name;
+    const sub = card?.querySelector('.sub');
+    if (sub && !sub.textContent) sub.textContent = [e.company, '허가정보에서 바코드로 찾음'].filter(Boolean).join(' · ');
+  }
+  renderDrugInfo(e, el, d);
+}
+
+function ingrHtml(d) {
+  const { list, extra } = withEnglish(d.ingredients, d.eng);
+  if (!list.length) return d.ingredientsText ? `<div>${esc(d.ingredientsText)}</div>` : '<div class="muted">정보 없음</div>';
+  const total = list[0].total ? shortUnit(list[0].total).replace(/(정|캡슐|포|병|g|mL)(\d)/, '$1 $2') : '';
+  return `<ul class="ingr">${list.map((x) => `<li><b>${esc(x.eng || x.name)}</b>${x.eng ? ` <span class="muted">${esc(x.name)}</span>` : ''} <span class="amt">${esc(shortUnit(`${x.amount} ${x.unit}`).trim())}</span></li>`).join('')}</ul>
+    ${extra ? `<div class="muted">영문 주성분: ${esc(extra)}</div>` : ''}
+    ${total ? `<div class="muted">기준: ${esc(total)}</div>` : ''}`;
+}
+
+function doseHtml(d) {
+  if (!d.dosage) return '<div class="muted">정보 없음</div>';
+  const rows = summarizeDosage(d.dosage);
+  const table = rows.length
+    ? `<table class="dose-tbl"><thead><tr><th>연령</th><th>1회 용량</th><th>용법</th></tr></thead><tbody>${rows
+        .map((r) => `<tr><td>${esc(r.age)}</td><td>${esc(r.dose)}</td><td>${esc(r.freq)}${r.note ? `<div class="muted">${esc(r.note)}</div>` : ''}</td></tr>`)
+        .join('')}</tbody></table><div class="muted small">자동 요약입니다. 원문과 처방을 확인하세요.</div>`
+    : `<div>${esc(shortUnit(d.dosage).slice(0, 160))}${d.dosage.length > 160 ? '…' : ''}</div>`;
+  return `${table}<details class="orig"><summary>원문 보기</summary><div class="dose">${esc(d.dosage).replace(/\n/g, '<br>')}</div></details>`;
+}
+
 function renderDrugInfo(e, el, d) {
-  const ingr = d.ingredients?.length
-    ? `<ul class="ingr">${d.ingredients.map((x) => `<li>${esc(x.name)} <b>${esc(x.amount)}${esc(x.unit)}</b></li>`).join('')}</ul>
-       ${d.ingredients[0].total ? `<div class="muted">(${esc(d.ingredients[0].total)})</div>` : ''}`
-    : d.ingredientsText ? `<div>${esc(d.ingredientsText)}</div>` : '<div class="muted">정보 없음</div>';
-  const dose = d.dosage ? `<div class="dose">${esc(d.dosage).replace(/\n/g, '<br>')}</div>` : '<div class="muted">정보 없음</div>';
   const nameNote = d.matchedBy === 'item_name' && d.itemName && d.itemName !== e.name ? `<div class="warn">제품명으로 찾은 결과입니다: ${esc(d.itemName)} — 제품이 맞는지 확인하세요.</div>` : '';
-  const title = !e.name && d.itemName ? `<div class="name" style="font-size:16px">${esc(d.itemName)}</div><div class="sub">${esc(d.entp || '')} · 허가정보에서 바코드로 찾음</div>` : '';
   const cancel = d.cancel ? `<div class="warn">허가 상태: ${esc(d.cancel)}</div>` : '';
   el.innerHTML = `
-    ${title}${cancel}
-    <details open><summary>💊 성분·함량</summary>${ingr}</details>
-    <details><summary>📋 용법·용량</summary>${dose}</details>
+    ${cancel}
+    <details open><summary>💊 성분·함량</summary>${ingrHtml(d)}</details>
+    <details open><summary>📋 용법·용량 요약</summary>${doseHtml(d)}</details>
+    ${d.pack && e.packSource === '허가' ? '' : d.pack ? `<div class="muted">허가 포장단위: ${esc(d.pack)}</div>` : ''}
     ${nameNote}
     <div class="muted src">출처: ${esc(d.source)} · 품목기준코드 ${esc(d.itemSeq)}. 최신 허가사항과 처방을 우선하세요.</div>
     ${drugLinks(e, d.itemSeq || e.itemSeq)}`;
+}
+
+// ---------------- 비교 ----------------
+const CMP_KEY = 'med-barcode-compare';
+let compareList = (() => { try { return JSON.parse(localStorage.getItem(CMP_KEY)) || []; } catch { return []; } })();
+const cmpKey = (x) => x.code13 || x.gtin;
+function saveCompare() {
+  try { localStorage.setItem(CMP_KEY, JSON.stringify(compareList)); } catch {}
+  $('cmpCount').textContent = compareList.length ? `(${compareList.length})` : '';
+}
+function inCompare(e) { return compareList.some((x) => cmpKey(x) === cmpKey(e)); }
+function addCompare(e) {
+  if (!cmpKey(e)) return;
+  compareList = compareList.filter((x) => cmpKey(x) !== cmpKey(e));
+  compareList.push({ code13: e.code13, gtin: e.gtin, itemSeq: e.itemSeq, name: e.name, pack: e.pack, packSource: e.packSource || '' });
+  if (compareList.length > 6) compareList.shift();
+  saveCompare();
+}
+
+$('cmpAuto').checked = settings.cmpAuto !== false;
+$('cmpAuto').addEventListener('change', (ev) => { settings.cmpAuto = ev.target.checked; store.saveSettings(settings); });
+$('cmpScanBtn').addEventListener('click', () => document.querySelector('.tabs button[data-tab="scan"]').click());
+$('cmpClearBtn').addEventListener('click', () => { compareList = []; saveCompare(); renderCompare(); });
+$('cmpOut').addEventListener('click', (ev) => {
+  const k = ev.target.dataset?.del;
+  if (!k) return;
+  compareList = compareList.filter((x) => cmpKey(x) !== k);
+  saveCompare();
+  renderCompare();
+});
+
+const amtText = (x) => shortUnit(`${x.amount}${x.unit}`).replace(/\s+/g, '');
+async function renderCompare() {
+  const out = $('cmpOut');
+  if (!compareList.length) { out.innerHTML = '<p class="muted">아직 담긴 제품이 없습니다. 스캔 탭에서 바코드를 찍어 주세요.</p>'; return; }
+  out.innerHTML = '<p class="muted">불러오는 중…</p>';
+  const items = await Promise.all(compareList.map(async (x) => {
+    const d = await fetchDrugInfo(x, !!x.name);
+    return { x, d: d.error ? null : d };
+  }));
+  for (const it of items) if (it.d && !it.x.name) { it.x.name = it.d.itemName; saveCompare(); }
+
+  // 성분별로 묶기 (영문명 기준, 없으면 한글명)
+  const ingrMap = new Map();
+  items.forEach((it, col) => {
+    if (!it.d) return;
+    const { list } = withEnglish(it.d.ingredients, it.d.eng);
+    for (const g of list) {
+      const key = (g.eng || g.name).toLowerCase().replace(/\s+/g, ' ').trim();
+      if (!ingrMap.has(key)) ingrMap.set(key, { label: g.eng || g.name, ko: g.eng ? g.name : '', cells: [] });
+      ingrMap.get(key).cells[col] = amtText(g);
+    }
+  });
+  const n = items.length;
+  const valid = items.filter((it) => it.d).length;
+  const rows = [...ingrMap.values()].map((r) => {
+    const vals = r.cells.filter(Boolean);
+    const all = vals.length === valid && valid > 1;
+    const same = all && new Set(vals).size === 1;
+    return { ...r, cls: same ? 'same' : all ? 'diff' : 'partial' };
+  });
+  rows.sort((a, b) => ['same', 'diff', 'partial'].indexOf(a.cls) - ['same', 'diff', 'partial'].indexOf(b.cls));
+  const pick = (c) => rows.filter((r) => r.cls === c).map((r) => esc(r.label));
+  const summary = valid >= 2 ? `<div class="cmp-sum">
+      ${pick('same').length ? `<div>✅ 같은 성분·같은 함량: ${pick('same').join(', ')}</div>` : ''}
+      ${pick('diff').length ? `<div>⚠️ 같은 성분·다른 함량: ${pick('diff').join(', ')}</div>` : ''}
+      ${pick('partial').length ? `<div>➖ 일부 제품에만 있는 성분: ${pick('partial').join(', ')}</div>` : ''}
+      ${!rows.length ? '<div class="muted">성분 정보가 없습니다.</div>' : ''}
+    </div>` : `<p class="muted">${n < 2 ? '바코드를 하나 더 찍으면 비교합니다.' : '허가정보를 찾은 제품이 2개 이상이어야 비교할 수 있습니다.'}</p>`;
+
+  const doseCell = (d) => {
+    if (!d?.dosage) return '<span class="muted">-</span>';
+    const r = summarizeDosage(d.dosage);
+    return r.length ? r.map((x) => `<div><b>${esc(x.age)}</b> ${esc(x.dose)}, ${esc(x.freq)}${x.note ? ` <span class="muted">(${esc(x.note)})</span>` : ''}</div>`).join('')
+      : esc(shortUnit(d.dosage).slice(0, 80)) + '…';
+  };
+  const head = items.map((it) => `<th><div>${esc(it.d?.itemName || it.x.name || it.x.code13)}</div>
+      <div class="muted small">${esc(it.d?.entp || '')}${it.d?.etcOtc ? ' · ' + esc(it.d.etcOtc) : ''}</div>
+      <button type="button" class="cmp-del" data-del="${esc(cmpKey(it.x))}" title="빼기">✕</button></th>`).join('');
+  const body = rows.map((r) => `<tr class="${r.cls}"><th>${esc(r.label)}${r.ko ? `<div class="muted small">${esc(r.ko)}</div>` : ''}</th>${
+    items.map((_, i) => `<td>${r.cells[i] ? esc(r.cells[i]) : '<span class="muted">—</span>'}</td>`).join('')}</tr>`).join('');
+  const basis = items.map((it) => `<td>${esc(it.d?.ingredients?.[0]?.total ? shortUnit(it.d.ingredients[0].total) : '-')}</td>`).join('');
+  const dose = items.map((it) => `<td class="small">${doseCell(it.d)}</td>`).join('');
+  const pack = items.map((it) => `<td class="small">${esc(it.x.pack || it.d?.pack || '-')}</td>`).join('');
+  out.innerHTML = `${summary}
+    <div class="cmp-wrap"><table class="cmp">
+      <thead><tr><th>제품</th>${head}</tr></thead>
+      <tbody>${body}
+        <tr class="sec"><th>기준(총량)</th>${basis}</tr>
+        <tr class="sec"><th>용법·용량</th>${dose}</tr>
+        <tr class="sec"><th>포장단위</th>${pack}</tr>
+        ${items.some((it) => !it.d) ? `<tr><th>비고</th>${items.map((it) => `<td class="small">${it.d ? '' : '허가정보 없음'}</td>`).join('')}</tr>` : ''}
+      </tbody></table></div>
+    <p class="muted small">함량은 각 제품의 기준(1정, 1캡슐, 1mL 등)당 양입니다. 기준이 다르면 직접 비교할 수 없습니다. 용법은 자동 요약입니다.</p>`;
 }
 
 // ---------------- 내장 표준코드 (data/products.json) ----------------
@@ -794,6 +943,7 @@ if (/NAVER\(inapp|KAKAOTALK|Instagram|FBAN|FBAV|Line\/|DaumApps|; wv\)/i.test(na
 // ---------------- 시작 ----------------
 updateCounts();
 updateDbCount();
+saveCompare();
 syncBundledProducts();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

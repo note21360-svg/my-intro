@@ -1,8 +1,8 @@
 // sw.js — 오프라인에서도 앱이 열리도록 파일을 캐시 (코드 수정 후 배포할 때 VERSION 숫자를 올리세요)
 // OCR 엔진(vendor/tesseract, 한 번에 약 9MB)은 미리 받지 않고, 처음 OCR을 쓸 때 받아 캐시합니다.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const FILES = [
-  './', 'index.html', 'style.css', 'app.js', 'gs1.js', 'store.js', 'ocr.js', 'ocr-date.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'app.js', 'gs1.js', 'store.js', 'ocr.js', 'ocr-date.js', 'druginfo.js', 'manifest.webmanifest',
   'vendor/barcode-detector.js', 'vendor/zxing_reader.wasm', 'icons/icon.svg', 'icons/icon-192.png',
 ];
 

@@ -9,7 +9,7 @@
 // 만들어지는 파일
 //   data/druginfo/meta.json      기준일, 품목 수, 바코드 수
 //   data/druginfo/b/00~99.json   { "바코드13자리": "품목기준코드" }  (바코드 끝 두 자리로 나눔)
-//   data/druginfo/i/00~99.json   { "품목기준코드": [제품명, 업체, 성분목록, 총량, 용법용량, 취소여부] }
+//   data/druginfo/i/00~99.json   { "품목기준코드": [제품명, 업체, 성분목록, 총량, 용법용량, 취소여부, 포장단위, 전문/일반, 영문주성분] }
 //   → 앱은 스캔한 바코드에 해당하는 조각 파일 두 개만 받으면 된다.
 
 import { mkdir, writeFile, rm } from 'node:fs/promises';
@@ -72,6 +72,7 @@ if (first.items[0]) console.log('[druginfo] 응답 항목 이름:', Object.keys(
 const byCode = {}; // 바코드 → 품목기준코드
 const bySeq = {}; // 품목기준코드 → 정보
 let failed = 0;
+let samples = 0;
 
 function take(items) {
   for (const it of items) {
@@ -87,7 +88,19 @@ function take(items) {
       ingr[0]?.total || '',
       docToText(it.UD_DOC_DATA),
       cancel,
+      String(it.PACK_UNIT || ''),
+      String(it.ETC_OTC_CODE || ''),
+      String(it.MAIN_INGR_ENG || ''),
     ];
+    if (samples < 6 && ingr.length > 1) {
+      // 영문 성분명 형식 확인용 표본(공개 자료) — 빌드 로그에서 확인
+      samples++;
+      console.log('[druginfo] 표본', seq, JSON.stringify({
+        MATERIAL_NAME: String(it.MATERIAL_NAME || '').slice(0, 300),
+        MAIN_INGR_ENG: it.MAIN_INGR_ENG, MAIN_ITEM_INGR: it.MAIN_ITEM_INGR, INGR_NAME: String(it.INGR_NAME || '').slice(0, 200),
+        PACK_UNIT: it.PACK_UNIT, ETC_OTC_CODE: it.ETC_OTC_CODE,
+      }));
+    }
     // 같은 바코드가 여러 품목에 있으면 취소되지 않은 품목을 우선
     for (const c of codes) if (!byCode[c] || !cancel) byCode[c] = seq;
   }
