@@ -5,6 +5,8 @@ const DONE: Record<string, string> = {
   saving: "월 저축액을 저장했어요. 예산을 다시 계산했어요.",
   expense: "지출을 저장했어요.",
   income: "급여를 저장했어요.",
+  edited: "거래를 고쳤어요.",
+  deleted: "거래를 지웠어요.",
 };
 
 export async function DoneNotice({

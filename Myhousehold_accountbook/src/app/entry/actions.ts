@@ -60,3 +60,65 @@ export async function saveEntry(_prev: EntryState, formData: FormData): Promise<
 
   redirect(`/?done=${v.kind}`);
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const backToDay = (date: string, done: string) => `/calendar?m=${date.slice(0, 7)}&d=${date}&done=${done}`;
+
+/** 거래 수정 (달력에서). 지출/급여 종류와 출처는 바꾸지 않는다. */
+export async function updateEntry(id: string, _prev: EntryState, formData: FormData): Promise<EntryState> {
+  if (!UUID.test(id)) return { error: "잘못된 거래예요." };
+  const parsed = parseEntry((k) => formData.get(k));
+  if (!parsed.ok) return { error: ENTRY_ERRORS[parsed.error] };
+  const v = parsed.value;
+
+  const supabase = await createClient();
+  const { data: tx } = await supabase
+    .from("transactions")
+    .select("kind, source, category_id")
+    .eq("id", id)
+    .maybeSingle<{ kind: string; source: string; category_id: string | null }>();
+  if (!tx) return { error: "거래를 찾지 못했어요. 이미 지워졌을 수 있어요." };
+  if (tx.source !== "manual") return { error: "자동 수집 거래는 저녁 정리 화면(3단계)에서 고쳐요." };
+  if (tx.kind !== v.kind) return { error: "지출과 급여는 서로 바꿀 수 없어요. 지우고 다시 입력해 주세요." };
+
+  const { error } = await supabase
+    .from("transactions")
+    .update({
+      amount: v.amount,
+      tx_date: v.date,
+      payment_method: v.kind === "expense" ? v.paymentMethod : null,
+      // 급여는 분류가 '급여'로 고정이라 그대로 둔다
+      category_id: v.kind === "expense" ? v.categoryId : tx.category_id,
+      detail: v.detail,
+      memo: v.memo,
+      count_as_prev_month: v.countAsPrevMonth,
+    })
+    .eq("id", id);
+  if (error) {
+    console.error("거래 수정 실패", error.code ?? "unknown");
+    return {
+      error:
+        error.code === "23514"
+          ? "고른 분류를 쓸 수 없어요. 숨긴 분류인지 확인해 주세요."
+          : "저장하지 못했어요. 잠시 후 다시 해 주세요.",
+    };
+  }
+  redirect(backToDay(v.date, "edited"));
+}
+
+/** 거래 삭제 (직접 입력한 것만). */
+export async function deleteEntry(id: string): Promise<EntryState> {
+  if (!UUID.test(id)) return { error: "잘못된 거래예요." };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("transactions")
+    .delete()
+    .eq("id", id)
+    .select("tx_date")
+    .maybeSingle<{ tx_date: string }>();
+  if (error || !data) {
+    console.error("거래 삭제 실패", error?.code ?? "not_found");
+    return { error: "지우지 못했어요. 자동 수집 거래는 지울 수 없어요." };
+  }
+  redirect(backToDay(data.tx_date, "deleted"));
+}

@@ -2,7 +2,7 @@
 
 // 수동 입력 폼 (PRD 8.2, 8.4). 지출은 현금·기타결제만, 수입은 급여만.
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { saveEntry, type EntryState } from "./actions";
 import { shouldAskPrevMonth } from "@/lib/budget";
 import { DETAIL_MAX, MANUAL_PAYMENT_METHODS, MEMO_MAX, formatWonInput, isValidYmd } from "@/lib/entry";
@@ -14,29 +14,49 @@ const chip = (on: boolean) =>
 const label = "block text-sm font-medium text-gray-600";
 const input = "h-12 w-full rounded-xl border border-gray-300 px-3 text-base";
 
+/** 수정할 때 처음 채울 값 */
+export type EntryInitial = {
+  kind: "expense" | "income";
+  amount: number;
+  date: string;
+  paymentMethod: string | null;
+  categoryId: string | null;
+  prevMonth: boolean;
+  detail: string | null;
+  memo: string | null;
+};
+
 export function EntryForm({
   today,
   groups,
   lastPayment,
   lastCategoryId,
+  initial,
+  submit = saveEntry,
+  footer,
 }: {
   today: string;
   groups: PickGroup[];
   lastPayment: string | null;
   lastCategoryId: string | null;
+  initial?: EntryInitial; // 있으면 수정 모드: 지출/급여는 바꿀 수 없다
+  submit?: (prev: EntryState, formData: FormData) => Promise<EntryState>;
+  footer?: ReactNode; // 폼 맨 아래에 붙일 것 (예: 지우기 버튼)
 }) {
-  const [state, action, pending] = useActionState<EntryState, FormData>(saveEntry, { error: null });
+  const [state, action, pending] = useActionState<EntryState, FormData>(submit, { error: null });
 
-  const lastGroup = groups.find((g) => g.children.some((c) => c.id === lastCategoryId)) ?? null;
-  const [kind, setKind] = useState<"expense" | "income">("expense");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(today);
+  const startCategoryId = initial ? initial.categoryId : lastCategoryId;
+  const lastGroup = groups.find((g) => g.children.some((c) => c.id === startCategoryId)) ?? null;
+  const [kind, setKind] = useState<"expense" | "income">(initial?.kind ?? "expense");
+  const [amount, setAmount] = useState(initial ? formatWonInput(String(initial.amount)) : "");
+  const [date, setDate] = useState(initial?.date ?? today);
+  const startPayment = initial ? initial.paymentMethod : lastPayment;
   const [payment, setPayment] = useState(
-    lastPayment && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(lastPayment) ? lastPayment : "현금",
+    startPayment && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(startPayment) ? startPayment : "현금",
   );
   const [groupId, setGroupId] = useState<string | null>(lastGroup?.id ?? null);
-  const [categoryId, setCategoryId] = useState<string | null>(lastGroup ? lastCategoryId : null);
-  const [prevMonth, setPrevMonth] = useState(false);
+  const [categoryId, setCategoryId] = useState<string | null>(lastGroup ? startCategoryId : null);
+  const [prevMonth, setPrevMonth] = useState(initial?.prevMonth ?? false);
 
   const group = groups.find((g) => g.id === groupId) ?? null;
   const askPrev = kind === "income" && isValidYmd(date) && shouldAskPrevMonth(date);
@@ -45,21 +65,27 @@ export function EntryForm({
     <form action={action} className="space-y-5 pb-28">
       <input type="hidden" name="kind" value={kind} />
 
-      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-gray-100 p-1">
-        {(["expense", "income"] as const).map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => setKind(k)}
-            className={`h-11 rounded-xl text-base font-medium ${kind === k ? "bg-white shadow-sm" : "text-gray-500"}`}
-          >
-            {k === "expense" ? "지출" : "급여"}
-          </button>
-        ))}
-      </div>
+      {initial ? (
+        <p className="text-sm text-gray-500">{kind === "expense" ? "지출" : "급여"} 수정</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-gray-100 p-1">
+          {(["expense", "income"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKind(k)}
+              className={`h-11 rounded-xl text-base font-medium ${kind === k ? "bg-white shadow-sm" : "text-gray-500"}`}
+            >
+              {k === "expense" ? "지출" : "급여"}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="space-y-1">
-        <label htmlFor="amount" className={label}>금액</label>
+        <label htmlFor="amount" className={label}>
+          금액
+        </label>
         <div className="relative">
           <input
             id="amount"
@@ -77,8 +103,18 @@ export function EntryForm({
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="date" className={label}>날짜</label>
-        <input id="date" name="date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+        <label htmlFor="date" className={label}>
+          날짜
+        </label>
+        <input
+          id="date"
+          name="date"
+          type="date"
+          required
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          className={input}
+        />
       </div>
 
       {kind === "expense" ? (
@@ -87,8 +123,18 @@ export function EntryForm({
             <legend className={label}>결제수단</legend>
             <div className="grid grid-cols-2 gap-2">
               {MANUAL_PAYMENT_METHODS.map((m) => (
-                <label key={m} className={`flex h-12 items-center justify-center rounded-xl border text-base ${payment === m ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300"}`}>
-                  <input type="radio" name="payment_method" value={m} checked={payment === m} onChange={() => setPayment(m)} className="sr-only" />
+                <label
+                  key={m}
+                  className={`flex h-12 items-center justify-center rounded-xl border text-base ${payment === m ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300"}`}
+                >
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    value={m}
+                    checked={payment === m}
+                    onChange={() => setPayment(m)}
+                    className="sr-only"
+                  />
                   {m}
                 </label>
               ))}
@@ -120,7 +166,12 @@ export function EntryForm({
               <legend className={label}>소분류</legend>
               <div className="flex flex-wrap gap-2">
                 {group.children.map((c) => (
-                  <button key={c.id} type="button" onClick={() => setCategoryId(c.id)} className={chip(categoryId === c.id)}>
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setCategoryId(c.id)}
+                    className={chip(categoryId === c.id)}
+                  >
                     {c.name}
                   </button>
                 ))}
@@ -151,16 +202,30 @@ export function EntryForm({
       )}
 
       <div className="space-y-1">
-        <label htmlFor="detail" className={label}>세부사항 (사용목적)</label>
-        <input id="detail" name="detail" maxLength={DETAIL_MAX} className={input} />
+        <label htmlFor="detail" className={label}>
+          세부사항 (사용목적)
+        </label>
+        <input
+          id="detail"
+          name="detail"
+          maxLength={DETAIL_MAX}
+          defaultValue={initial?.detail ?? ""}
+          className={input}
+        />
       </div>
       <div className="space-y-1">
-        <label htmlFor="memo" className={label}>비고</label>
-        <input id="memo" name="memo" maxLength={MEMO_MAX} className={input} />
+        <label htmlFor="memo" className={label}>
+          비고
+        </label>
+        <input id="memo" name="memo" maxLength={MEMO_MAX} defaultValue={initial?.memo ?? ""} className={input} />
       </div>
 
+      {footer}
+
       {state.error && (
-        <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-800">{state.error}</p>
+        <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-800">
+          {state.error}
+        </p>
       )}
 
       <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 p-3">

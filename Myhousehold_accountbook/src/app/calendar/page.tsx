@@ -2,9 +2,11 @@
 
 import { Suspense } from "react";
 import { CalendarView, type DayTx } from "./CalendarView";
+import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { buildCalendar, calendarIncomeFrom, calendarRange, isValidYm } from "@/lib/calendar";
 import { addMonths, monthOf, todayKst, type YMD } from "@/lib/kst";
+import { isValidYmd } from "@/lib/entry";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { TX_SELECT, toExpenses, toIncomes, type TxRow } from "@/lib/transactions";
@@ -54,6 +56,7 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
       group: t.category?.parent?.name ?? null,
       category: t.category?.name ?? null,
       prevMonth: t.count_as_prev_month,
+      manual: t.source === "manual",
     });
   }
 
@@ -66,6 +69,7 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
       prevHref={`/calendar?m=${addMonths(month, -1)}`}
       nextHref={`/calendar?m=${addMonths(month, 1)}`}
       thisMonthHref={month === monthOf(today) ? null : "/calendar"}
+      initialSelected={isValidYmd(sp.d) && sp.d >= from && sp.d <= to ? sp.d : null}
     />
   );
 }
@@ -73,6 +77,9 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
 export default function CalendarPage(props: PageProps<"/calendar">) {
   return (
     <main className="space-y-3 px-4 pt-6 pb-10">
+      <Suspense>
+        <DoneNotice searchParams={props.searchParams} />
+      </Suspense>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <Calendar searchParams={props.searchParams} />
       </Suspense>
