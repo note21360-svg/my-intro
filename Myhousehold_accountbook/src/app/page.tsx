@@ -55,7 +55,7 @@ async function HomeContent() {
         <p className="text-xl font-bold">{data.households.name}</p>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex justify-between gap-3">
-            <dt className="text-gray-600">내 계정</dt>
+            <dt className="text-gray-600">닉네임</dt>
             <dd className="truncate">{data.display_name ?? data.email}</dd>
           </div>
           <div className="flex justify-between gap-3">
@@ -68,6 +68,13 @@ async function HomeContent() {
           </div>
         </dl>
       </div>
+
+      <Link
+        href="/settings"
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
+      >
+        설정 (닉네임)
+      </Link>
 
       <Link
         href="/check"

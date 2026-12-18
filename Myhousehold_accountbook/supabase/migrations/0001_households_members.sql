@@ -138,8 +138,14 @@ grant execute on function public.claim_household() to authenticated;
 --    TRUNCATE는 행 단위 보안을 거치지 않으므로 반드시 막는다.
 revoke all on public.households, public.members, public.app_owner from anon, authenticated;
 -- 2) 로그인한 사용자에게 필요한 것만 준다. 실제로 어느 행을 보느냐는 행 단위 보안이 정한다.
-grant select, update on public.households to authenticated;
-grant select, update on public.members to authenticated;
+--    고칠 수 있는 칸도 정해 둔다. 소속 우리집, 구글 계정, 수입 집계 대상 여부는 화면에서 못 바꾼다.
+grant select, update (name, monthly_saving) on public.households to authenticated;
+grant select, update (display_name, self_name, notify_time, notify_enabled) on public.members to authenticated;
+
+-- 닉네임(display_name)은 1~20자
+alter table public.members drop constraint if exists members_display_name_length;
+alter table public.members add constraint members_display_name_length
+  check (display_name is null or char_length(display_name) between 1 and 20);
 -- app_owner 에는 아무 권한도 주지 않는다.
 
 -- 관리자 이메일 넣기 (예시, 실제 값으로 바꿔 한 번 실행):
