@@ -31,7 +31,7 @@ async function RecentList() {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-medium text-gray-500">최근 입력</h2>
+      <h2 className="text-sm font-medium text-gray-500">최근 입력 (최신 5건)</h2>
       {!data || data.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
           아직 입력한 거래가 없어요.
@@ -41,10 +41,17 @@ async function RecentList() {
           {data.map((t) => (
             <li key={t.id} className="flex items-center gap-3 p-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {t.category ? `${t.category.parent?.name ?? ""} · ${t.category.name}` : "미분류"}
+                <p className="flex min-w-0 items-center gap-1.5">
+                  {t.category?.parent && (
+                    <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
+                      {t.category.parent.name}
+                    </span>
+                  )}
+                  <span className="truncate text-base font-semibold text-gray-900">
+                    {t.category ? t.category.name : "미분류"}
+                  </span>
                 </p>
-                <p className="truncate text-xs text-gray-500">
+                <p className="mt-0.5 truncate text-xs text-gray-400">
                   {t.tx_date.slice(5).replace("-", "/")}
                   {t.payment_method ? ` · ${t.payment_method}` : ""}
                   {t.detail ? ` · ${t.detail}` : ""}
