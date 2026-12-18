@@ -5,13 +5,15 @@ import { Suspense } from "react";
 import { EntryForm, type PickGroup } from "./EntryForm";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
+import { isValidYmd } from "@/lib/entry";
 import { todayKst } from "@/lib/kst";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
-async function Form() {
+async function Form({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
+  const sp = await searchParams;
   const supabase = await createClient();
   const { data: rows } = await supabase
     .from("categories")
@@ -44,7 +46,7 @@ async function Form() {
 
   return (
     <EntryForm
-      today={todayKst()}
+      today={isValidYmd(sp.date) ? sp.date : todayKst()}
       groups={groups}
       lastPayment={last?.payment_method ?? null}
       lastCategoryId={last?.category_id ?? null}
@@ -52,7 +54,7 @@ async function Form() {
   );
 }
 
-export default function EntryPage() {
+export default function EntryPage(props: PageProps<"/entry">) {
   return (
     <main className="space-y-4 px-4 py-6">
       <div>
@@ -62,7 +64,7 @@ export default function EntryPage() {
         <h1 className="mt-2 text-2xl font-bold">직접 입력</h1>
       </div>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
-        <Form />
+        <Form searchParams={props.searchParams} />
       </Suspense>
     </main>
   );

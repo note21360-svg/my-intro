@@ -117,6 +117,13 @@ async function HomeContent() {
       <RecentList />
 
       <Link
+        href="/calendar"
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
+      >
+        달력
+      </Link>
+
+      <Link
         href="/categories"
         className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
       >

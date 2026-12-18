@@ -17,3 +17,17 @@ export function formatWon(amount: number): string {
   const value = rounded === 0 ? 0 : rounded;
   return `${value.toLocaleString("ko-KR")}원`;
 }
+
+/**
+ * 좁은 칸(달력)용 짧은 표시. 반올림은 표시할 때만.
+ * 800 → "800" / 9,500 → "9.5천" / 15,300 → "1.5만" / 150,000 → "15만" / 1,234,567 → "123만"
+ */
+export function formatWonShort(amount: number): string {
+  const sign = amount < 0 ? "-" : "";
+  const a = Math.abs(Math.round(amount));
+  if (a < 1_000) return `${sign}${a}`;
+  if (a < 10_000) return `${sign}${Math.round(a / 100) / 10}천`;
+  const man = a / 10_000;
+  const text = man < 10 ? (Math.round(man * 10) / 10).toString() : Math.round(man).toLocaleString("ko-KR");
+  return `${sign}${text}만`;
+}

@@ -1,0 +1,57 @@
+// DB 거래 행을 계산용 값으로 바꾸는 규칙. 대시보드와 달력이 같은 규칙을 쓴다.
+
+import type { IncomeForBudget } from "./budget.ts";
+import type { YMD } from "./kst.ts";
+
+/** 화면들이 읽어 오는 칸 (Supabase select 문자열과 짝) */
+export const TX_SELECT =
+  "id, kind, status, amount, tx_date, member_id, count_as_prev_month, payment_method, detail, memo, source, " +
+  "category:category_id(name, kind, parent:parent_id(name, sort_order))";
+
+export type TxRow = {
+  id: string;
+  kind: "expense" | "income" | "excluded";
+  status: "unclassified" | "done" | "income_pending" | "needs_review" | "cancelled";
+  amount: number;
+  tx_date: YMD;
+  member_id: string;
+  count_as_prev_month: boolean;
+  payment_method: string | null;
+  detail: string | null;
+  memo: string | null;
+  source: "auto" | "manual";
+  category: {
+    name: string;
+    kind: "expense" | "income";
+    parent: { name: string; sort_order: number } | null;
+  } | null;
+};
+
+/** 지출 합계에 넣는 거래: 지출이면서 취소·확인 필요가 아닌 것 (제외 거래는 kind가 excluded) */
+export function countsAsExpense(t: Pick<TxRow, "kind" | "status">): boolean {
+  return t.kind === "expense" && (t.status === "done" || t.status === "unclassified");
+}
+
+/** 예산 계산용 수입: 확정된 급여만 (PRD 7장, 8.4) */
+export function toIncomes(rows: TxRow[], countedMemberIds: Set<string>): IncomeForBudget[] {
+  return rows
+    .filter((t) => t.kind === "income" && t.status === "done")
+    .map((t) => ({
+      amount: t.amount,
+      depositDate: t.tx_date,
+      countAsPrevMonth: t.count_as_prev_month,
+      countedMember: countedMemberIds.has(t.member_id),
+      isSalary: t.category?.kind === "income" && t.category.name === "급여",
+    }));
+}
+
+export type ExpenseItem = { amount: number; date: YMD; group: string | null; groupOrder: number };
+
+export function toExpenses(rows: TxRow[]): ExpenseItem[] {
+  return rows.filter(countsAsExpense).map((t) => ({
+    amount: t.amount,
+    date: t.tx_date,
+    group: t.category?.parent?.name ?? null,
+    groupOrder: t.category?.parent?.sort_order ?? 1e9,
+  }));
+}

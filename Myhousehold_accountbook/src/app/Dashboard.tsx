@@ -1,24 +1,10 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
-import type { IncomeForBudget } from "@/lib/budget";
-import { computeDashboard, dashboardRange, type Dashboard, type ExpenseForDashboard } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, type Dashboard } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
-
-type TxRow = {
-  kind: "expense" | "income" | "excluded";
-  status: string;
-  amount: number;
-  tx_date: YMD;
-  member_id: string;
-  count_as_prev_month: boolean;
-  category: {
-    name: string;
-    kind: "expense" | "income";
-    parent: { name: string; sort_order: number } | null;
-  } | null;
-};
+import { TX_SELECT, toExpenses, toIncomes, type TxRow } from "@/lib/transactions";
 
 const WEEKDAY = ["", "월", "화", "수", "목", "금", "토", "일"];
 const md = (d: YMD) => {
@@ -62,9 +48,7 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   const [{ data: rows, error }, { data: members }, unclassified, incomePending, needsReview] = await Promise.all([
     supabase
       .from("transactions")
-      .select(
-        "kind, status, amount, tx_date, member_id, count_as_prev_month, category:category_id(name, kind, parent:parent_id(name, sort_order))",
-      )
+      .select(TX_SELECT)
       .gte("tx_date", from)
       .lte("tx_date", to)
       .returns<TxRow[]>(),
@@ -81,26 +65,8 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   const counted = new Set((members ?? []).filter((m) => m.is_income_counted).map((m) => m.id));
   const tx = rows ?? [];
 
-  // 수입: 확정된 급여만 (PRD 7장, 8.4)
-  const incomes: IncomeForBudget[] = tx
-    .filter((t) => t.kind === "income" && t.status === "done")
-    .map((t) => ({
-      amount: t.amount,
-      depositDate: t.tx_date,
-      countAsPrevMonth: t.count_as_prev_month,
-      countedMember: counted.has(t.member_id),
-      isSalary: t.category?.kind === "income" && t.category.name === "급여",
-    }));
-
-  // 지출: 취소·제외·확인 필요는 빼고 (PRD 8.6)
-  const expenses: ExpenseForDashboard[] = tx
-    .filter((t) => t.kind === "expense" && (t.status === "done" || t.status === "unclassified"))
-    .map((t) => ({
-      amount: t.amount,
-      date: t.tx_date,
-      group: t.category?.parent?.name ?? null,
-      groupOrder: t.category?.parent?.sort_order ?? 1e9,
-    }));
+  const incomes = toIncomes(tx, counted);
+  const expenses = toExpenses(tx);
 
   const d = computeDashboard(today, incomes, expenses, monthlySaving);
   const waiting = [
