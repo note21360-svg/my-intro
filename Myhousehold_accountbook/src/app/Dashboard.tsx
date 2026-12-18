@@ -149,7 +149,7 @@ export function DashboardView({
           <div className="flex justify-between text-xs text-gray-500">
             <span>예산 사용률 {d.usageRate === null ? "—" : `${Math.round(d.usageRate * 100)}%`}</span>
             <span className="flex items-center gap-1">
-              <span className="inline-block h-2.5 w-0.5 bg-amber-500" /> 오늘까지 적정선
+              <span className="inline-block h-2.5 w-0.5 bg-amber-500" /> 적정 사용액
             </span>
           </div>
         </div>
