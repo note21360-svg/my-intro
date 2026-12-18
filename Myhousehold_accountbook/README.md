@@ -34,6 +34,7 @@
      `insert into public.app_owner (owner_email) values ('본인@gmail.com') on conflict (id) do update set owner_email = excluded.owner_email;`
    - `0002_categories.sql`: 분류 테이블과 기본 분류(PRD 7장). 우리집이 생기면 기본 분류가 자동으로 들어간다.
    - `0003_categories_edit.sql`: 분류 편집 권한(지출 분류만), 수입 분류는 '급여'만
+   - `0004_transactions.sql`: 거래 테이블과 행 단위 보안 (1단계는 직접 입력만)
 3. **구글 로그인**
    1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
    2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.
@@ -74,7 +75,7 @@ Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은
 2. 설정에서 **닉네임**(화면에 보이는 이름)을 바꿀 수 있다.
 3. 설정 → 내 정보에서 **본인 이름**을 입력한다. 이 이름으로 내 계좌 간 이체를 알아낸다.
 4. 설정 → 예산에서 **월 저축액**을 확인한다 (기본 1,500,000원).
-5. **2026년 12월 수입을 직접 입력**한다. 그래야 2027년 1월 예산이 계산된다.
+5. 홈 → **+ 직접 입력** → **급여** 탭에서 **2026년 12월 급여를 입력**한다. 그래야 2027년 1월 예산이 계산된다.
 6. 설정 → 알림에서 정리 알림 시각을 확인한다 (기본 22:00).
 
 ### 5. 폰 자동 수집 (MacroDroid)

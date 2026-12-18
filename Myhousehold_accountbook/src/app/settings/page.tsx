@@ -9,14 +9,13 @@ import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
-  saved: { text: "닉네임을 저장했어요.", ok: true },
   nickname: { text: `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`, ok: false },
   save: { text: "저장하지 못했어요. 잠시 후 다시 해 주세요.", ok: false },
 };
 
 async function Message({ searchParams }: { searchParams: PageProps<"/settings">["searchParams"] }) {
   const sp = await searchParams;
-  const key = sp.saved ? "saved" : typeof sp.error === "string" ? sp.error : null;
+  const key = typeof sp.error === "string" ? sp.error : null;
   const msg = key ? MESSAGES[key] : null;
   if (!msg) return null;
   return (

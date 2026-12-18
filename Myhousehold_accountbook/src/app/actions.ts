@@ -43,5 +43,6 @@ export async function updateNickname(formData: FormData) {
     .update({ display_name: nickname })
     .eq("user_id", userId);
   if (error) redirect("/settings?error=save");
-  redirect("/settings?saved=1");
+  // 설정은 저장하면 홈으로 돌아간다.
+  redirect("/?done=nickname");
 }
