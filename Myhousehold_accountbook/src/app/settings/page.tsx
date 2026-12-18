@@ -1,12 +1,14 @@
-// 설정 화면. 우리집 정보 보기와 닉네임 바꾸기.
+// 설정 화면. 우리집 정보, 월 저축액, 닉네임, 알림 수집 기기(토큰), 로그아웃.
 
 import { Suspense } from "react";
 import { signOut, updateMonthlySaving, updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
+import { kstParts } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
 import { NICKNAME_MAX } from "@/lib/nickname";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
@@ -29,20 +31,58 @@ async function Message({ searchParams }: { searchParams: PageProps<"/settings">[
   );
 }
 
+function kstLabel(iso: string, withTime: boolean): string {
+  const p = kstParts(new Date(iso));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return withTime
+    ? `${p.year}.${two(p.month)}.${two(p.day)} ${two(p.hour)}:${two(p.minute)}`
+    : `${p.year}.${two(p.month)}.${two(p.day)}`;
+}
+
+async function loadDevices(myMemberId: string): Promise<DeviceRow[]> {
+  const supabase = await createClient();
+  const [{ data: rows }, { data: members }] = await Promise.all([
+    supabase
+      .from("device_tokens")
+      .select("id, member_id, name, created_at, last_seen_at, revoked_at")
+      .order("created_at", { ascending: false })
+      .returns<
+        { id: string; member_id: string; name: string; created_at: string; last_seen_at: string | null; revoked_at: string | null }[]
+      >(),
+    supabase.from("members").select("id, display_name, email").returns<{ id: string; display_name: string | null; email: string }[]>(),
+  ]);
+  const names = new Map((members ?? []).map((m) => [m.id, m.display_name ?? m.email]));
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    owner: names.get(r.member_id) ?? "구성원",
+    mine: r.member_id === myMemberId,
+    createdAt: kstLabel(r.created_at, false),
+    lastSeen: r.last_seen_at ? kstLabel(r.last_seen_at, true) : null,
+    revoked: r.revoked_at !== null,
+  }));
+}
+
 async function NicknameForm() {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
   const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) return <p className="text-sm text-red-700">다시 로그인해 주세요.</p>;
   const { data } = await supabase
     .from("members")
-    .select("email, display_name, is_income_counted, households(name, monthly_saving)")
+    .select("id, email, display_name, is_income_counted, households(name, monthly_saving)")
+    .eq("user_id", userId)
     .maybeSingle<{
+      id: string;
       email: string;
       display_name: string | null;
       is_income_counted: boolean;
       households: { name: string; monthly_saving: number } | null;
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
+  const devices = await loadDevices(data.id);
 
   return (
     <div className="space-y-4">
@@ -105,6 +145,8 @@ async function NicknameForm() {
           저장
         </button>
       </form>
+
+      <DeviceTokens devices={devices} />
 
       <form action={signOut}>
         <button
