@@ -30,7 +30,8 @@ const income = (
   depositDate: string,
   countAsPrevMonth = false,
   countedMember = true,
-): IncomeForBudget => ({ amount, depositDate, countAsPrevMonth, countedMember });
+  isSalary = true,
+): IncomeForBudget => ({ amount, depositDate, countAsPrevMonth, countedMember, isSalary });
 
 // ── PRD 13장 수용 기준 ─────────────────────────────
 
@@ -135,4 +136,12 @@ test("금액 표시: 천 단위 쉼표, 표시할 때만 반올림", () => {
   assert.equal(formatWon(1153300), "1,153,300원");
   assert.equal(formatWon(0), "0원");
   assert.equal(formatWon(677419.35), "677,419원");
+});
+
+test("급여가 아닌 입금은 수입으로 세지 않는다", () => {
+  const incomes = [
+    income(4_500_000, "2026-12-24"),
+    income(300_000, "2026-12-10", false, true, false), // 급여 아님
+  ];
+  assert.equal(monthlyBudget("2027-01", incomes), 3_000_000);
 });

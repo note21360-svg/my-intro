@@ -59,7 +59,7 @@ begin
       (10, 'expense', '경조사비', array['축의금','부의금'], false),
       (11, 'expense', '이벤트비', array['잡비','출산','차량'], false),
       (12, 'expense', '생활비',   array['기타'], true),
-      (1,  'income',  '수입',     array['급여','부수입','기타수입'], false)
+      (1,  'income',  '수입',     array['급여'], false)
     ) as t(ord, kind, name, children, temp)
   loop
     insert into public.categories (household_id, kind, name, sort_order, is_temporary)

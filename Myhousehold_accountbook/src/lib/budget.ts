@@ -1,7 +1,8 @@
 /**
  * 예산 규칙 (PRD 8.4, 8.5) — 계산만 하는 순수 함수 모음.
  *
- * - 월 예산 = (귀속월이 전달인 본인 수입 합계) − 월 저축액. 0 이하이면 0.
+ * - 월 예산 = (귀속월이 전달인 본인 급여 합계) − 월 저축액. 0 이하이면 0.
+ * - 수입은 급여만 센다. 급여가 아닌 입금은 수입이 아니다.
  * - 하루 예산 = 월 예산 ÷ 그 달 일수 (소수 그대로 두고, 표시할 때만 반올림).
  * - 주 예산 = 그 주(월~일) 각 날짜의 하루 예산 합. 달이 바뀌는 주는 날짜마다 그 달의 하루 예산.
  */
@@ -25,6 +26,7 @@ export type IncomeForBudget = {
   depositDate: YMD; // 입금된 날(한국 날짜)
   countAsPrevMonth: boolean; // '전달 수입으로 처리' 스위치
   countedMember: boolean; // 수입 집계 대상 구성원(본인)의 수입인지
+  isSalary: boolean; // '급여'로 지정된 입금인지 (급여만 수입으로 센다)
 };
 
 /** 수입의 귀속월. 기본은 입금된 달, 스위치를 켜면 그 전달. 자동으로 바꾸지 않는다. */
@@ -38,10 +40,10 @@ export function shouldAskPrevMonth(depositDate: YMD): boolean {
   return parseYmd(depositDate).day <= 5;
 }
 
-/** 어떤 달에 귀속된 본인 수입 합계. */
+/** 어떤 달에 귀속된 본인 급여 합계. */
 export function incomeAttributedTo(month: YM, incomes: IncomeForBudget[]): number {
   return incomes
-    .filter((i) => i.countedMember)
+    .filter((i) => i.countedMember && i.isSalary)
     .filter((i) => attributionMonth(i.depositDate, i.countAsPrevMonth) === month)
     .reduce((sum, i) => sum + i.amount, 0);
 }

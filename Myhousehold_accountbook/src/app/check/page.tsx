@@ -16,6 +16,7 @@ const inc = (amount: number, depositDate: string, countAsPrevMonth = false): Inc
   depositDate,
   countAsPrevMonth,
   countedMember: true,
+  isSalary: true,
 });
 
 type Check = { title: string; rows: { label: string; value: string; expected: string }[] };
