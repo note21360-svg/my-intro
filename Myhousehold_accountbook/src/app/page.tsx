@@ -1,5 +1,6 @@
-// 첫 화면: 대시보드(PRD 8.6), 최근 입력, 메뉴.
+// 첫 화면: 대시보드(PRD 8.6), 최근 입력. 직접 입력한 거래는 눌러서 수정·삭제.
 
+import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions";
 import { DashboardSection } from "./Dashboard";
@@ -14,16 +15,49 @@ type RecentRow = {
   kind: "expense" | "income" | "excluded";
   amount: number;
   tx_date: string;
+  source: "auto" | "manual";
   payment_method: string | null;
   detail: string | null;
   category: { name: string; parent: { name: string } | null } | null;
 };
 
+function RecentBody({ t }: { t: RecentRow }) {
+  return (
+    <>
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-1.5">
+          {t.category?.parent && (
+            <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
+              {t.category.parent.name}
+            </span>
+          )}
+          <span className="truncate text-base font-semibold text-gray-900">
+            {t.category ? t.category.name : "미분류"}
+          </span>
+        </p>
+        <p className="mt-0.5 truncate text-xs text-gray-400">
+          {t.tx_date.slice(5).replace("-", "/")}
+          {t.payment_method ? ` · ${t.payment_method}` : ""}
+          {t.detail ? ` · ${t.detail}` : ""}
+        </p>
+      </div>
+      <p
+        className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : ""}`}
+      >
+        {t.kind === "income" ? "+" : ""}
+        {formatWon(t.amount)}
+      </p>
+    </>
+  );
+}
+
 async function RecentList() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("transactions")
-    .select("id, kind, amount, tx_date, payment_method, detail, category:category_id(name, parent:parent_id(name))")
+    .select(
+      "id, kind, amount, tx_date, source, payment_method, detail, category:category_id(name, parent:parent_id(name))",
+    )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(5)
@@ -31,7 +65,9 @@ async function RecentList() {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-medium text-gray-500">최근 입력 (최신 5건)</h2>
+      <h2 className="text-sm font-medium text-gray-500">
+        최근 입력 (최신 5건 · 눌러서 수정·삭제)
+      </h2>
       {!data || data.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
           아직 입력한 거래가 없어요.
@@ -39,28 +75,23 @@ async function RecentList() {
       ) : (
         <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200">
           {data.map((t) => (
-            <li key={t.id} className="flex items-center gap-3 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 items-center gap-1.5">
-                  {t.category?.parent && (
-                    <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
-                      {t.category.parent.name}
-                    </span>
-                  )}
-                  <span className="truncate text-base font-semibold text-gray-900">
-                    {t.category ? t.category.name : "미분류"}
+            <li key={t.id}>
+              {t.source === "manual" ? (
+                <Link
+                  href={`/tx/${t.id}`}
+                  aria-label="수정·삭제"
+                  className="flex items-center gap-3 p-3 active:bg-gray-50"
+                >
+                  <RecentBody t={t} />
+                  <span aria-hidden className="shrink-0 text-gray-300">
+                    ›
                   </span>
-                </p>
-                <p className="mt-0.5 truncate text-xs text-gray-400">
-                  {t.tx_date.slice(5).replace("-", "/")}
-                  {t.payment_method ? ` · ${t.payment_method}` : ""}
-                  {t.detail ? ` · ${t.detail}` : ""}
-                </p>
-              </div>
-              <p className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : ""}`}>
-                {t.kind === "income" ? "+" : ""}
-                {formatWon(t.amount)}
-              </p>
+                </Link>
+              ) : (
+                <div className="flex items-center gap-3 p-3">
+                  <RecentBody t={t} />
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -95,7 +126,9 @@ async function HomeContent() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("members")
-    .select("email, display_name, is_income_counted, households(name, monthly_saving)")
+    .select(
+      "email, display_name, is_income_counted, households(name, monthly_saving)",
+    )
     .maybeSingle<MemberRow>();
 
   if (!data || !data.households) {
@@ -114,7 +147,6 @@ async function HomeContent() {
       <DashboardSection monthlySaving={data.households.monthly_saving} />
 
       <RecentList />
-
     </div>
   );
 }

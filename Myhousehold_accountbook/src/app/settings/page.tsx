@@ -1,7 +1,6 @@
 // 설정 화면. 우리집 정보 보기와 닉네임 바꾸기.
 
 import { Suspense } from "react";
-import Link from "next/link";
 import { signOut, updateMonthlySaving, updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { formatWon } from "@/lib/money";
@@ -107,12 +106,6 @@ async function NicknameForm() {
         </button>
       </form>
 
-      <Link
-        href="/check"
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
-      >
-        예산 규칙 확인 화면 (임시)
-      </Link>
       <form action={signOut}>
         <button
           type="submit"
