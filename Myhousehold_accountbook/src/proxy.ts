@@ -1,5 +1,5 @@
 // 모든 요청 앞에서 로그인 세션을 갱신하고, 로그인하지 않았으면 로그인 화면으로 보낸다.
-// 가계 구성원인지는 각 화면에서 DB(행 단위 보안)로 다시 확인한다.
+// 우리집 구성원인지는 각 화면에서 DB(행 단위 보안)로 다시 확인한다.
 
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";

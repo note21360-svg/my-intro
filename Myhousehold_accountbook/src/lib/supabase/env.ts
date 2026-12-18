@@ -5,7 +5,7 @@
  * - NEXT_PUBLIC_SUPABASE_URL              프로젝트 주소
  * - NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  공개 키 (sb_publishable_… 또는 예전 anon 키)
  *
- * 가계 주인 이메일은 환경변수가 아니라 DB(app_owner 표)에 있다.
+ * 관리자 이메일은 환경변수가 아니라 DB(app_owner 표)에 있다.
  */
 
 export type PublicSupabaseEnv = { url: string; publishableKey: string };

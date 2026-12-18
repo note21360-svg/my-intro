@@ -1,4 +1,4 @@
-// 첫 화면. 지금은 로그인·가계 확인용이고, 대시보드 단위에서 대시보드로 바뀐다.
+// 첫 화면. 지금은 로그인·우리집 확인용이고, 대시보드 단위에서 대시보드로 바뀐다.
 
 import Link from "next/link";
 import { Suspense } from "react";
@@ -41,7 +41,7 @@ async function HomeContent() {
     return (
       <div className="space-y-4">
         <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
-          이 가계에 등록되지 않은 계정이에요.
+          우리집에 등록되지 않은 계정이에요.
         </p>
         <SignOutButton />
       </div>
@@ -51,7 +51,7 @@ async function HomeContent() {
   return (
     <div className="space-y-4">
       <div className="rounded-2xl border border-gray-200 p-4">
-        <p className="text-sm text-gray-500">가계</p>
+        <p className="text-sm text-gray-500">우리집</p>
         <p className="text-xl font-bold">{data.households.name}</p>
         <dl className="mt-3 space-y-2 text-sm">
           <div className="flex justify-between gap-3">
@@ -85,7 +85,7 @@ export default function Home() {
   return (
     <main className="px-4 py-6">
       <h1 className="text-2xl font-bold">우리집가계부</h1>
-      <p className="mt-1 mb-5 text-sm text-gray-500">로그인·가계 확인 (임시 첫 화면)</p>
+      <p className="mt-1 mb-5 text-sm text-gray-500">로그인·우리집 확인 (임시 첫 화면)</p>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <HomeContent />
       </Suspense>

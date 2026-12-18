@@ -1,8 +1,8 @@
--- 우리집가계부 0001: 가계와 구성원
+-- 우리집가계부 0001: 우리집과 구성원
 -- Supabase 대시보드 → SQL Editor에 이 파일 내용을 통째로 붙여넣고 Run.
 -- 여러 번 실행해도 안전하도록 if not exists / or replace 를 쓴다.
 
--- ── 가계 ───────────────────────────────────────────
+-- ── 우리집 ───────────────────────────────────────────
 create table if not exists public.households (
   id uuid primary key default gen_random_uuid(),
   name text not null default '우리집가계부',
@@ -10,7 +10,7 @@ create table if not exists public.households (
   created_at timestamptz not null default now()
 );
 
--- ── 구성원 (가계 1개에 여러 명) ─────────────────────
+-- ── 구성원 (우리집 1개에 여러 명) ─────────────────────
 create table if not exists public.members (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references public.households (id) on delete cascade,
@@ -26,7 +26,7 @@ create table if not exists public.members (
 
 create index if not exists members_household_id_idx on public.members (household_id);
 
--- ── 내가 속한 가계 id (행 단위 보안에서 사용) ─────────
+-- ── 내가 속한 우리집 id (행 단위 보안에서 사용) ─────────
 create or replace function public.my_household_ids()
 returns setof uuid
 language sql
@@ -40,7 +40,7 @@ $$;
 revoke all on function public.my_household_ids() from public, anon;
 grant execute on function public.my_household_ids() to authenticated;
 
--- ── 행 단위 보안: 같은 가계 구성원만 보고 고칠 수 있다 ──
+-- ── 행 단위 보안: 같은 우리집 구성원만 보고 고칠 수 있다 ──
 alter table public.households enable row level security;
 alter table public.members enable row level security;
 
@@ -60,7 +60,7 @@ create policy members_select on public.members
   for select to authenticated
   using (household_id in (select public.my_household_ids()));
 
--- 자기 행만 고칠 수 있고, 다른 가계로 옮길 수 없다.
+-- 자기 행만 고칠 수 있고, 다른 우리집으로 옮길 수 없다.
 drop policy if exists members_update_self on public.members;
 create policy members_update_self on public.members
   for update to authenticated
@@ -70,9 +70,9 @@ create policy members_update_self on public.members
     and household_id in (select public.my_household_ids())
   );
 
--- 가계·구성원 추가와 삭제는 화면에서 직접 하지 않는다(정책 없음 = 거부).
+-- 우리집·구성원 추가와 삭제는 화면에서 직접 하지 않는다(정책 없음 = 거부).
 
--- ── 가계 주인 이메일 (1행) ──────────────────────────
+-- ── 관리자 이메일 (1행) ──────────────────────────
 -- 화면·API에서는 읽을 수도 고칠 수도 없다(정책 없음). SQL Editor에서만 넣는다.
 create table if not exists public.app_owner (
   id boolean primary key default true check (id),
@@ -83,8 +83,8 @@ alter table public.app_owner enable row level security;
 -- 예전 버전에서 만든 함수 정리
 drop function if exists public.bootstrap_owner_household(uuid, text, text);
 
--- ── 로그인 직후 호출: 내 가계 id를 돌려준다 ──────────────
--- 이미 구성원이면 그 가계, 아니고 '구글로 로그인한 가계 주인 이메일'이면 가계를 새로 만든다.
+-- ── 로그인 직후 호출: 내 우리집 id를 돌려준다 ──────────────
+-- 이미 구성원이면 그 우리집, 아니고 '구글로 로그인한 관리자 이메일'이면 우리집을 새로 만든다.
 -- 둘 다 아니면 null (등록되지 않은 계정).
 create or replace function public.claim_household()
 returns uuid
@@ -142,6 +142,6 @@ grant select, update on public.households to authenticated;
 grant select, update on public.members to authenticated;
 -- app_owner 에는 아무 권한도 주지 않는다.
 
--- 가계 주인 이메일 넣기 (예시, 실제 값으로 바꿔 한 번 실행):
+-- 관리자 이메일 넣기 (예시, 실제 값으로 바꿔 한 번 실행):
 -- insert into public.app_owner (owner_email) values ('본인@gmail.com')
 --   on conflict (id) do update set owner_email = excluded.owner_email;
