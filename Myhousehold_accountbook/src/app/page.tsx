@@ -85,7 +85,7 @@ export default function Home() {
   return (
     <main className="px-4 py-6">
       <h1 className="text-2xl font-bold">우리집가계부</h1>
-      <p className="mt-1 mb-5 text-sm text-gray-500">로그인·우리집 확인 (임시 첫 화면)</p>
+      <p className="mt-1 mb-5 text-sm text-gray-500">ㅈㅇㅈㅇ</p>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <HomeContent />
       </Suspense>

@@ -27,7 +27,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="flex min-h-dvh flex-col px-4 py-6">
       <div className="flex-1 pt-16">
         <h1 className="text-3xl font-bold">우리집가계부</h1>
-        <p className="mt-2 text-gray-500">저녁에 한 번, 분류만 하면 되는 가계부</p>
+        <p className="mt-2 text-gray-500">ㅈㅇㅈㅇ</p>
         <Suspense>
           <ErrorMessage searchParams={searchParams as Promise<{ error?: string }>} />
         </Suspense>
