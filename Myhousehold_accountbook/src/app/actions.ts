@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { parseSavingInput } from "@/lib/entry";
 import { normalizeNickname } from "@/lib/nickname";
 import { createClient } from "@/lib/supabase/server";
 
@@ -45,4 +46,18 @@ export async function updateNickname(formData: FormData) {
   if (error) redirect("/settings?error=save");
   // 설정은 저장하면 홈으로 돌아간다.
   redirect("/?done=nickname");
+}
+
+/** 월 저축액 저장 (PRD 8.5: 설정값, 기본 1,500,000원). 예산은 화면을 열 때마다 다시 계산된다. */
+export async function updateMonthlySaving(formData: FormData) {
+  const saving = parseSavingInput(formData.get("monthly_saving"));
+  if (saving === null) redirect("/settings?error=saving");
+
+  const supabase = await createClient();
+  const { data: me } = await supabase.from("members").select("household_id").maybeSingle<{ household_id: string }>();
+  if (!me) redirect("/login");
+
+  const { error } = await supabase.from("households").update({ monthly_saving: saving }).eq("id", me.household_id);
+  if (error) redirect("/settings?error=save");
+  redirect("/?done=saving");
 }

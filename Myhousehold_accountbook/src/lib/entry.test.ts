@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatWonInput, parseEntry, parseWonInput } from "./entry.ts";
+import { formatWonInput, parseEntry, parseSavingInput, parseWonInput } from "./entry.ts";
 
 const CAT = "11111111-2222-3333-4444-555555555555";
 const form = (o: Record<string, string>) => (k: string) => o[k] ?? null;
@@ -41,4 +41,11 @@ test("날짜: 없는 날짜는 거부 (윤년 포함)", () => {
   const base = { kind: "income", amount: "1" };
   assert.deepEqual(parseEntry(form({ ...base, date: "2027-02-29" })), { ok: false, error: "date" });
   assert.equal(parseEntry(form({ ...base, date: "2028-02-29" })).ok, true);
+});
+
+test("월 저축액 입력: 0원 허용, 쉼표 허용, 음수·글자 거부", () => {
+  assert.equal(parseSavingInput("1,500,000"), 1_500_000);
+  assert.equal(parseSavingInput("0"), 0);
+  assert.equal(parseSavingInput("-1"), null);
+  assert.equal(parseSavingInput("백만"), null);
 });

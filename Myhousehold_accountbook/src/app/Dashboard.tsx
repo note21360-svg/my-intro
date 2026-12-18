@@ -108,23 +108,24 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
     { label: "수입 확인", count: incomePending.count ?? 0 },
     { label: "확인 필요", count: needsReview.count ?? 0 },
   ];
-  return <DashboardView d={d} today={today} monthlySaving={monthlySaving} waiting={waiting} />;
+  return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
 /** 화면 그리기만 한다(미리보기·테스트에서 가짜 숫자로도 쓸 수 있게). */
 export function DashboardView({
   d,
   today,
-  monthlySaving,
   waiting,
 }: {
   d: Dashboard;
   today: YMD;
-  monthlySaving: number;
   waiting: { label: string; count: number }[];
 }) {
   const { month: m, day } = parseYmd(today);
-  const overPace = d.monthSpent > d.expectedToDate;
+  // 예산이 0원이면 빨간색이나 비교 문구를 띄우지 않는다 (PRD 8.5: 경고 없음).
+  const hasBudget = d.monthBudget > 0;
+  const overPace = hasBudget && d.monthSpent > d.expectedToDate;
+  const hasWeekBudget = d.week.budget > 0;
   const maxGroup = Math.max(1, ...d.byGroup.map((g) => g.amount));
 
   return (
@@ -140,11 +141,11 @@ export function DashboardView({
 
         <div>
           <p className="text-sm text-gray-500">잔액 (예산 − 지출)</p>
-          <p className={`text-3xl font-bold tabular-nums ${d.balance < 0 ? "text-red-600" : ""}`}>{formatWon(d.balance)}</p>
+          <p className={`text-3xl font-bold tabular-nums ${hasBudget && d.balance < 0 ? "text-red-600" : ""}`}>{formatWon(d.balance)}</p>
         </div>
 
         <div className="space-y-1.5">
-          <Bar ratio={d.usageRate ?? 0} marker={d.monthBudget > 0 ? d.expectedToDate / d.monthBudget : undefined} tone={d.balance < 0 ? "red" : "gray"} />
+          <Bar ratio={d.usageRate ?? 0} marker={d.monthBudget > 0 ? d.expectedToDate / d.monthBudget : undefined} tone={hasBudget && d.balance < 0 ? "red" : "gray"} />
           <div className="flex justify-between text-xs text-gray-500">
             <span>예산 사용률 {d.usageRate === null ? "—" : `${Math.round(d.usageRate * 100)}%`}</span>
             <span className="flex items-center gap-1">
@@ -154,29 +155,22 @@ export function DashboardView({
         </div>
 
         <dl className="space-y-2 border-t border-gray-100 pt-3">
+          <Row label="전달 수입 (급여)" value={formatWon(d.prevMonthIncome)} />
           <Row label="이번 달 예산" value={formatWon(d.monthBudget)} strong />
           <Row label="이번 달 지출" value={formatWon(d.monthSpent)} strong />
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-sm text-gray-500">오늘까지 적정 사용액</dt>
             <dd className="text-sm font-medium tabular-nums">
               {formatWon(d.expectedToDate)}
-              <span className={`ml-1 text-xs ${overPace ? "text-red-600" : "text-gray-400"}`}>
-                ({overPace ? "실제가 많음" : "여유 있음"})
-              </span>
+              {hasBudget && (
+                <span className={`ml-1 text-xs ${overPace ? "text-red-600" : "text-gray-400"}`}>
+                  ({overPace ? "실제가 많음" : "여유 있음"})
+                </span>
+              )}
             </dd>
           </div>
         </dl>
 
-        <p className="rounded-xl bg-gray-50 p-3 text-xs leading-5 text-gray-500">
-          예산 = 전달 수입(급여) <b className="tabular-nums text-gray-700">{formatWon(d.prevMonthIncome)}</b> − 저축{" "}
-          <b className="tabular-nums text-gray-700">{formatWon(monthlySaving)}</b>
-          {d.monthBudget === 0 && d.prevMonthIncome === 0 && (
-            <>
-              <br />
-              전달 급여를 입력하면 이번 달 예산이 계산돼요.
-            </>
-          )}
-        </p>
       </section>
 
       {/* 이번 주 */}
@@ -187,12 +181,12 @@ export function DashboardView({
             {md(d.week.start)} ~ {md(d.week.end)}
           </p>
         </div>
-        <Bar ratio={d.week.budget > 0 ? d.week.spent / d.week.budget : 0} tone={d.week.left < 0 ? "red" : "gray"} />
+        <Bar ratio={d.week.budget > 0 ? d.week.spent / d.week.budget : 0} tone={hasWeekBudget && d.week.left < 0 ? "red" : "gray"} />
         <dl className="space-y-2">
           <Row label="주 지출 / 주 예산" value={`${formatWon(d.week.spent)} / ${formatWon(d.week.budget)}`} />
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-sm text-gray-500">남은 금액</dt>
-            <dd className={`text-base font-bold tabular-nums ${d.week.left < 0 ? "text-red-600" : ""}`}>{formatWon(d.week.left)}</dd>
+            <dd className={`text-base font-bold tabular-nums ${hasWeekBudget && d.week.left < 0 ? "text-red-600" : ""}`}>{formatWon(d.week.left)}</dd>
           </div>
         </dl>
       </section>

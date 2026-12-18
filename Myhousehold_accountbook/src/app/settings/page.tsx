@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense } from "react";
-import { updateNickname } from "@/app/actions";
+import { updateMonthlySaving, updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { formatWon } from "@/lib/money";
 import { NICKNAME_MAX } from "@/lib/nickname";
@@ -10,6 +10,7 @@ import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
+  saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
   nickname: { text: `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`, ok: false },
   save: { text: "저장하지 못했어요. 잠시 후 다시 해 주세요.", ok: false },
 };
@@ -52,14 +53,38 @@ async function NicknameForm() {
           <dd className="font-medium">{data.households?.name}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-gray-500">월 저축액</dt>
-          <dd className="font-medium tabular-nums">{formatWon(data.households?.monthly_saving ?? 0)}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
           <dt className="text-gray-500">수입 집계 대상</dt>
           <dd className="font-medium">{data.is_income_counted ? "예" : "아니오"}</dd>
         </div>
       </dl>
+      <form action={updateMonthlySaving} className="space-y-3 rounded-2xl border border-gray-200 p-4">
+        <label htmlFor="monthly_saving" className="block text-sm font-medium text-gray-700">
+          월 저축액
+        </label>
+        <div className="relative">
+          <input
+            id="monthly_saving"
+            name="monthly_saving"
+            inputMode="numeric"
+            autoComplete="off"
+            required
+            defaultValue={(data.households?.monthly_saving ?? 0).toLocaleString("ko-KR")}
+            className="h-12 w-full rounded-xl border border-gray-300 px-3 pr-10 text-right text-base font-semibold tabular-nums"
+          />
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-gray-500">원</span>
+        </div>
+        <p className="text-xs leading-5 text-gray-500">
+          이번 달 예산 = 전달 수입(급여) − 월 저축액. 0원 아래로는 내려가지 않아요.
+          <br />
+          지금 {formatWon(data.households?.monthly_saving ?? 0)} · 기본값 1,500,000원
+        </p>
+        <button
+          type="submit"
+          className="h-12 w-full rounded-2xl bg-gray-900 text-base font-medium text-white active:bg-gray-700"
+        >
+          저장
+        </button>
+      </form>
       <form action={updateNickname} className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <label htmlFor="nickname" className="block text-sm font-medium text-gray-700">
           닉네임

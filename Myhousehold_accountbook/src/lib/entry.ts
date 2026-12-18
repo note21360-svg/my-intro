@@ -17,6 +17,15 @@ export function parseWonInput(input: unknown): number | null {
   return n > 0 && n <= MAX_AMOUNT ? n : null;
 }
 
+/** 월 저축액 입력: 0원도 허용한다. 틀리면 null. */
+export function parseSavingInput(input: unknown): number | null {
+  if (typeof input !== "string") return null;
+  const digits = input.replace(/[,\s]/g, "");
+  if (!/^\d{1,11}$/.test(digits)) return null;
+  const n = Number(digits);
+  return n <= MAX_AMOUNT ? n : null;
+}
+
 /** 입력 중 금액 칸 표시용: 숫자만 남기고 쉼표를 넣는다. */
 export function formatWonInput(input: string): string {
   const digits = input.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
