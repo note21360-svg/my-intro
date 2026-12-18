@@ -70,6 +70,13 @@ async function HomeContent() {
       </div>
 
       <Link
+        href="/categories"
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
+      >
+        분류 목록
+      </Link>
+
+      <Link
         href="/settings"
         className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
       >
