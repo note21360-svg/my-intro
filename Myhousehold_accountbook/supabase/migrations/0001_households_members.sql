@@ -132,6 +132,16 @@ $$;
 revoke all on function public.claim_household() from public, anon;
 grant execute on function public.claim_household() to authenticated;
 
+-- ── 테이블 권한 ────────────────────────────────────
+-- 프로젝트 기본값에 기대지 않고 명시한다.
+-- 1) 화면용 역할(anon, authenticated)의 권한을 모두 거둔다.
+--    TRUNCATE는 행 단위 보안을 거치지 않으므로 반드시 막는다.
+revoke all on public.households, public.members, public.app_owner from anon, authenticated;
+-- 2) 로그인한 사용자에게 필요한 것만 준다. 실제로 어느 행을 보느냐는 행 단위 보안이 정한다.
+grant select, update on public.households to authenticated;
+grant select, update on public.members to authenticated;
+-- app_owner 에는 아무 권한도 주지 않는다.
+
 -- 가계 주인 이메일 넣기 (예시, 실제 값으로 바꿔 한 번 실행):
 -- insert into public.app_owner (owner_email) values ('본인@gmail.com')
 --   on conflict (id) do update set owner_email = excluded.owner_email;
