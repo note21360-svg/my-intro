@@ -163,7 +163,7 @@ export function EntryForm({
         <p role="alert" className="rounded-2xl bg-red-50 p-3 text-sm text-red-800">{state.error}</p>
       )}
 
-      <div className="fixed inset-x-0 bottom-0 border-t border-gray-200 bg-white/95 p-4">
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-gray-200 bg-white/95 p-3">
         <div className="mx-auto max-w-[430px]">
           <button
             type="submit"

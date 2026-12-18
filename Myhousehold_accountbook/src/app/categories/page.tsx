@@ -1,6 +1,5 @@
 // 분류 보기·편집 (PRD 7장). 수입 분류는 '급여' 하나로 고정.
 
-import Link from "next/link";
 import { Suspense } from "react";
 import { CategoryEditor, type EditGroup } from "./CategoryEditor";
 import { SetupNeeded } from "@/components/SetupNeeded";
@@ -61,10 +60,7 @@ export default function CategoriesPage() {
   return (
     <main className="space-y-2 px-4 py-6">
       <div>
-        <Link href="/" className="text-sm text-gray-500">
-          ← 홈
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold">분류</h1>
+        <h1 className="text-2xl font-bold">분류</h1>
       </div>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <Editor />

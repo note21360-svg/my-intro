@@ -1,6 +1,5 @@
 // 첫 화면: 대시보드(PRD 8.6), 최근 입력, 메뉴.
 
-import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions";
 import { DashboardSection } from "./Dashboard";
@@ -116,54 +115,13 @@ async function HomeContent() {
 
       <RecentList />
 
-      <Link
-        href="/calendar"
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
-      >
-        달력
-      </Link>
-
-      <Link
-        href="/categories"
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
-      >
-        분류 목록
-      </Link>
-
-      <Link
-        href="/settings"
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
-      >
-        설정
-      </Link>
-
-      <Link
-        href="/check"
-        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
-      >
-        예산 규칙 확인 화면
-      </Link>
-
-      <SignOutButton />
-
-      {/* 엄지로 누르기 쉬운 아래 고정 버튼 */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 p-4">
-        <div className="mx-auto max-w-[430px]">
-          <Link
-            href="/entry"
-            className="flex h-14 w-full items-center justify-center rounded-2xl bg-gray-900 text-lg font-bold text-white active:bg-gray-700"
-          >
-            + 직접 입력
-          </Link>
-        </div>
-      </div>
     </div>
   );
 }
 
 export default function Home(props: PageProps<"/">) {
   return (
-    <main className="px-4 pt-6 pb-28">
+    <main className="px-4 pt-6 pb-6">
       <h1 className="text-2xl font-bold">우리집가계부</h1>
       <p className="mt-1 mb-5 text-sm text-gray-500">ㅈㅇㅈㅇ</p>
       <Suspense>

@@ -1,8 +1,8 @@
 // 설정 화면. 우리집 정보 보기와 닉네임 바꾸기.
 
-import Link from "next/link";
 import { Suspense } from "react";
-import { updateMonthlySaving, updateNickname } from "@/app/actions";
+import Link from "next/link";
+import { signOut, updateMonthlySaving, updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { formatWon } from "@/lib/money";
 import { NICKNAME_MAX } from "@/lib/nickname";
@@ -106,6 +106,21 @@ async function NicknameForm() {
           저장
         </button>
       </form>
+
+      <Link
+        href="/check"
+        className="flex h-12 w-full items-center justify-center rounded-2xl bg-gray-100 text-base font-medium active:bg-gray-200"
+      >
+        예산 규칙 확인 화면 (임시)
+      </Link>
+      <form action={signOut}>
+        <button
+          type="submit"
+          className="h-12 w-full rounded-2xl border border-gray-300 text-base font-medium active:bg-gray-100"
+        >
+          로그아웃
+        </button>
+      </form>
     </div>
   );
 }
@@ -114,10 +129,7 @@ export default function SettingsPage(props: PageProps<"/settings">) {
   return (
     <main className="space-y-4 px-4 py-6">
       <div>
-        <Link href="/" className="text-sm text-gray-500">
-          ← 홈
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold">설정</h1>
+        <h1 className="text-2xl font-bold">설정</h1>
       </div>
       <Suspense>
         <Message searchParams={props.searchParams} />

@@ -1,6 +1,5 @@
 // 달력 (PRD 8.7): 월 달력(월요일 시작), 날짜별 지출과 색, 주 합계/주 예산, 월 이동, 월 합계.
 
-import Link from "next/link";
 import { Suspense } from "react";
 import { CalendarView, type DayTx } from "./CalendarView";
 import { SetupNeeded } from "@/components/SetupNeeded";
@@ -74,9 +73,6 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
 export default function CalendarPage(props: PageProps<"/calendar">) {
   return (
     <main className="space-y-3 px-4 pt-6 pb-10">
-      <Link href="/" className="text-sm text-gray-500">
-        ← 홈
-      </Link>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <Calendar searchParams={props.searchParams} />
       </Suspense>

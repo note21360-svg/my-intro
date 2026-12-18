@@ -1,6 +1,5 @@
 // 직접 입력 (현금·기타결제 지출, 급여).
 
-import Link from "next/link";
 import { Suspense } from "react";
 import { EntryForm, type PickGroup } from "./EntryForm";
 import { SetupNeeded } from "@/components/SetupNeeded";
@@ -58,10 +57,7 @@ export default function EntryPage(props: PageProps<"/entry">) {
   return (
     <main className="space-y-4 px-4 py-6">
       <div>
-        <Link href="/" className="text-sm text-gray-500">
-          ← 홈
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold">직접 입력</h1>
+        <h1 className="text-2xl font-bold">직접 입력</h1>
       </div>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <Form searchParams={props.searchParams} />
