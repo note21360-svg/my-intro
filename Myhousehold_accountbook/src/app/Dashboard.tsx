@@ -163,8 +163,8 @@ export function DashboardView({
             <dd className="text-sm font-medium tabular-nums">
               {formatWon(d.expectedToDate)}
               {hasBudget && (
-                <span className={`ml-1 text-xs ${overPace ? "text-red-600" : "text-gray-400"}`}>
-                  ({overPace ? "실제가 많음" : "여유 있음"})
+                <span className={`ml-1 text-xs font-medium ${overPace ? "text-red-600" : "text-green-700"}`}>
+                  ({overPace ? "빨리 쓰는 중" : "아껴 쓰는 중"})
                 </span>
               )}
             </dd>
