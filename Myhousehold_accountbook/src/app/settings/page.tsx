@@ -1,9 +1,10 @@
-// 설정 화면. 지금은 닉네임만 바꿀 수 있다.
+// 설정 화면. 우리집 정보 보기와 닉네임 바꾸기.
 
 import Link from "next/link";
 import { Suspense } from "react";
 import { updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
+import { formatWon } from "@/lib/money";
 import { NICKNAME_MAX } from "@/lib/nickname";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -34,34 +35,53 @@ async function NicknameForm() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("members")
-    .select("email, display_name")
-    .maybeSingle<{ email: string; display_name: string | null }>();
+    .select("email, display_name, is_income_counted, households(name, monthly_saving)")
+    .maybeSingle<{
+      email: string;
+      display_name: string | null;
+      is_income_counted: boolean;
+      households: { name: string; monthly_saving: number } | null;
+    }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
 
   return (
-    <form action={updateNickname} className="space-y-3 rounded-2xl border border-gray-200 p-4">
-      <label htmlFor="nickname" className="block text-sm font-medium text-gray-700">
-        닉네임
-      </label>
-      <input
-        id="nickname"
-        name="nickname"
-        defaultValue={data.display_name ?? ""}
-        maxLength={NICKNAME_MAX}
-        required
-        autoComplete="nickname"
-        className="h-12 w-full rounded-xl border border-gray-300 px-3 text-base"
-      />
-      <p className="text-xs text-gray-500">
-        화면에 보이는 이름이에요. 구글 계정({data.email})은 바뀌지 않아요.
-      </p>
-      <button
-        type="submit"
-        className="h-12 w-full rounded-2xl bg-gray-900 text-base font-medium text-white active:bg-gray-700"
-      >
-        저장
-      </button>
-    </form>
+    <div className="space-y-4">
+      <dl className="space-y-2 rounded-2xl border border-gray-200 p-4 text-sm">
+        <div className="flex justify-between gap-3">
+          <dt className="text-gray-500">우리집</dt>
+          <dd className="font-medium">{data.households?.name}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-gray-500">월 저축액</dt>
+          <dd className="font-medium tabular-nums">{formatWon(data.households?.monthly_saving ?? 0)}</dd>
+        </div>
+        <div className="flex justify-between gap-3">
+          <dt className="text-gray-500">수입 집계 대상</dt>
+          <dd className="font-medium">{data.is_income_counted ? "예" : "아니오"}</dd>
+        </div>
+      </dl>
+      <form action={updateNickname} className="space-y-3 rounded-2xl border border-gray-200 p-4">
+        <label htmlFor="nickname" className="block text-sm font-medium text-gray-700">
+          닉네임
+        </label>
+        <input
+          id="nickname"
+          name="nickname"
+          defaultValue={data.display_name ?? ""}
+          maxLength={NICKNAME_MAX}
+          required
+          autoComplete="nickname"
+          className="h-12 w-full rounded-xl border border-gray-300 px-3 text-base"
+        />
+        <p className="text-xs text-gray-500">화면에 보이는 이름이에요. 구글 계정({data.email})은 바뀌지 않아요.</p>
+        <button
+          type="submit"
+          className="h-12 w-full rounded-2xl bg-gray-900 text-base font-medium text-white active:bg-gray-700"
+        >
+          저장
+        </button>
+      </form>
+    </div>
   );
 }
 

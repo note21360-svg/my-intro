@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { IncomeForBudget } from "./budget.ts";
+import { computeDashboard, dashboardRange, type ExpenseForDashboard } from "./dashboard.ts";
+import { formatWon } from "./money.ts";
+
+const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
+  amount, depositDate, countAsPrevMonth, countedMember: true, isSalary: true,
+});
+const exp = (amount: number, date: string, group: string | null = "식비", groupOrder = 4): ExpenseForDashboard => ({
+  amount, date, group, groupOrder,
+});
+const SAVING = 1_500_000;
+
+test("수용기준: 12월 급여 450만 → 1월 예산 300만, 1월 7일 적정 사용액 677,419원", () => {
+  const d = computeDashboard("2027-01-07", [inc(4_500_000, "2026-12-24")], [], SAVING);
+  assert.equal(d.prevMonthIncome, 4_500_000);
+  assert.equal(d.monthBudget, 3_000_000);
+  assert.equal(formatWon(d.dailyBudget), "96,774원");
+  assert.equal(formatWon(d.expectedToDate), "677,419원");
+  assert.equal(d.usageRate, 0);
+});
+
+test("수용기준: 1월 3일 급여 50만에 전달 스위치 → 1월 예산 50만 증가", () => {
+  const base = [inc(4_500_000, "2026-12-24")];
+  const off = computeDashboard("2027-01-03", [...base, inc(500_000, "2027-01-03")], [], SAVING);
+  const on = computeDashboard("2027-01-03", [...base, inc(500_000, "2027-01-03", true)], [], SAVING);
+  assert.equal(on.monthBudget - off.monthBudget, 500_000);
+});
+
+test("수용기준: 전달 수입 120만 → 예산 0원, 사용률은 표시 안 함(경고 없음)", () => {
+  const d = computeDashboard("2027-01-10", [inc(1_200_000, "2026-12-10")], [exp(10_000, "2027-01-02")], SAVING);
+  assert.equal(d.monthBudget, 0);
+  assert.equal(d.usageRate, null);
+  assert.equal(d.balance, -10_000);
+});
+
+test("이번 달 지출·잔액·사용률: 1일~오늘만, 미래 날짜와 지난달은 빼고", () => {
+  const d = computeDashboard(
+    "2027-01-15",
+    [inc(4_500_000, "2026-12-24")],
+    [exp(100_000, "2027-01-01"), exp(50_000, "2027-01-15"), exp(70_000, "2027-01-16"), exp(9_000, "2026-12-31")],
+    SAVING,
+  );
+  assert.equal(d.monthSpent, 150_000);
+  assert.equal(d.balance, 2_850_000);
+  assert.equal(d.usageRate, 0.05);
+});
+
+test("수용기준(날짜 경계): 달이 바뀌는 주 3/29~4/4 → 3월 하루 예산×3 + 4월 하루 예산×4", () => {
+  const incomes = [inc(4_600_000, "2027-02-25"), inc(4_000_000, "2027-03-25")];
+  const d = computeDashboard("2027-04-01", incomes, [exp(20_000, "2027-03-30"), exp(5_000, "2027-04-01")], SAVING);
+  assert.equal(d.week.start, "2027-03-29");
+  assert.equal(d.week.end, "2027-04-04");
+  const expected = (3_100_000 / 31) * 3 + (2_500_000 / 30) * 4;
+  assert.ok(Math.abs(d.week.budget - expected) < 1e-6);
+  assert.equal(d.week.spent, 25_000); // 주 지출은 지난달 날짜도 포함
+  assert.equal(d.monthSpent, 5_000); // 이번 달 지출은 4월만
+});
+
+test("날짜 경계: 월요일·월말·연말을 넘는 주", () => {
+  assert.equal(computeDashboard("2027-02-01", [], [], SAVING).week.start, "2027-02-01"); // 월요일
+  assert.equal(computeDashboard("2027-01-31", [], [], SAVING).week.start, "2027-01-25"); // 월말 일요일
+  const r = dashboardRange("2027-01-01"); // 금요일, 주가 12/28에 시작
+  assert.equal(r.expenseFrom, "2026-12-28");
+  assert.equal(r.incomeFrom, "2026-11-01"); // 12월 예산용 11월 급여부터
+});
+
+test("대분류별: 큰 순, 같으면 분류 순서, 미분류는 뒤", () => {
+  const d = computeDashboard(
+    "2027-01-20",
+    [],
+    [exp(10_000, "2027-01-02", "교통비", 2), exp(30_000, "2027-01-03", "식비", 4), exp(10_000, "2027-01-04", "고정비", 1), exp(10_000, "2027-01-05", null)],
+    SAVING,
+  );
+  assert.deepEqual(d.byGroup.map((g) => g.name), ["식비", "고정비", "교통비", "미분류"]);
+});
