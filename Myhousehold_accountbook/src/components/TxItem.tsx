@@ -1,0 +1,89 @@
+// 거래 한 줄 (달력 날짜 목록, 전체 목록이 같이 쓴다). 직접 입력한 거래만 눌러서 수정·삭제.
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { formatWon } from "@/lib/money";
+import type { TxRow } from "@/lib/transactions";
+
+export type DayTx = {
+  id: string;
+  kind: "expense" | "income" | "excluded";
+  status: string;
+  amount: number;
+  paymentMethod: string | null;
+  detail: string | null;
+  memo: string | null;
+  group: string | null;
+  category: string | null;
+  prevMonth: boolean;
+  manual: boolean; // 직접 입력한 거래만 여기서 고친다
+};
+
+/** 누를 수 있으면 링크, 아니면 그냥 줄 */
+function Wrap({ href, children }: { href: string | null; children: ReactNode }) {
+  const cls = "flex min-h-14 items-center gap-3 p-3";
+  return href ? (
+    <Link href={href} className={`${cls} active:bg-gray-50`}>
+      {children}
+    </Link>
+  ) : (
+    <div className={cls}>{children}</div>
+  );
+}
+
+export function toDayTx(t: TxRow): DayTx {
+  return {
+    id: t.id,
+    kind: t.kind,
+    status: t.status,
+    amount: t.amount,
+    paymentMethod: t.payment_method,
+    detail: t.detail,
+    memo: t.memo,
+    group: t.category?.parent?.name ?? null,
+    category: t.category?.name ?? null,
+    prevMonth: t.count_as_prev_month,
+    manual: t.source === "manual",
+  };
+}
+
+export function TxItem({ t }: { t: DayTx }) {
+  const editable = t.kind !== "excluded" && t.manual;
+  const cancelled = t.status === "cancelled";
+  const label =
+    t.kind === "excluded" ? "지출 제외" : t.status === "needs_review" ? "확인 필요" : (t.category ?? "미분류");
+  return (
+    <li className={cancelled ? "opacity-50" : ""}>
+      <Wrap href={editable ? `/tx/${t.id}` : null}>
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-1.5">
+            {t.group && (
+              <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{t.group}</span>
+            )}
+            <span className={`truncate text-base font-semibold text-gray-900 ${cancelled ? "line-through" : ""}`}>
+              {label}
+            </span>
+            {cancelled && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-gray-400">
+            {[t.paymentMethod, t.kind === "income" && t.prevMonth ? "전달 수입" : null, t.detail, t.memo]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        <p
+          className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" ? "text-gray-400" : ""}`}
+        >
+          {t.kind === "income" ? "+" : ""}
+          {formatWon(t.amount)}
+        </p>
+        {editable && (
+          <span className="shrink-0 text-gray-300" aria-hidden>
+            ›
+          </span>
+        )}
+      </Wrap>
+    </li>
+  );
+}
+

@@ -65,9 +65,12 @@ async function RecentList() {
 
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-medium text-gray-500">
-        최근 입력 (최신 5건 · 눌러서 수정·삭제)
-      </h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-medium text-gray-500">최근 입력 (최신 5건)</h2>
+        <Link href="/tx" className="px-1 py-2 text-sm font-medium text-gray-700 active:text-gray-400">
+          전체 보기 ›
+        </Link>
+      </div>
       {!data || data.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-gray-300 p-4 text-sm text-gray-500">
           아직 입력한 거래가 없어요.

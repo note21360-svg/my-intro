@@ -1,7 +1,8 @@
 // 달력 (PRD 8.7): 월 달력(월요일 시작), 날짜별 지출과 색, 주 합계/주 예산, 월 이동, 월 합계.
 
 import { Suspense } from "react";
-import { CalendarView, type DayTx } from "./CalendarView";
+import { CalendarView } from "./CalendarView";
+import { toDayTx, type DayTx } from "@/components/TxItem";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { buildCalendar, calendarIncomeFrom, calendarRange, isValidYm } from "@/lib/calendar";
@@ -45,19 +46,7 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
   const byDate: Record<YMD, DayTx[]> = {};
   for (const t of tx) {
     if (t.tx_date < from) continue;
-    (byDate[t.tx_date] ??= []).push({
-      id: t.id,
-      kind: t.kind,
-      status: t.status,
-      amount: t.amount,
-      paymentMethod: t.payment_method,
-      detail: t.detail,
-      memo: t.memo,
-      group: t.category?.parent?.name ?? null,
-      category: t.category?.name ?? null,
-      prevMonth: t.count_as_prev_month,
-      manual: t.source === "manual",
-    });
+    (byDate[t.tx_date] ??= []).push(toDayTx(t));
   }
 
   return (
