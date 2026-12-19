@@ -70,3 +70,8 @@ test("JSON 안에 날것 줄바꿈이 있어도 제목과 본문을 나눠 읽�
   assert.equal(r.title, "삼성카드");
   assert.equal(r.body, "[삼성카드]1234취소\n11/29 쿠팡\n-4,090원");
 });
+
+test("현대카드 앱 알림 출처 이름", () => {
+  assert.equal(normalizeSource("hyundai_push"), "hyundai_push");
+  assert.equal(normalizeSource("hyundai"), "hyundai_sms");
+});

@@ -12,6 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const SOURCE: Record<string, string> = {
   hyundai_sms: "현대카드 문자",
+  hyundai_push: "현대카드 푸시",
   samsung_kakao: "삼성카드 카톡",
   woori_push: "우리카드 푸시",
   kakaobank_push: "카카오뱅크 푸시",

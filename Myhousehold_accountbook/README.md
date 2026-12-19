@@ -39,6 +39,7 @@
    - `0006_transactions_edit.sql`: 거래 수정·삭제 권한 (삭제는 직접 입력한 거래만)
    - `0007_device_tokens.sql`: 알림 수집 기기 토큰 (원래 값은 저장하지 않고 해시만)
    - `0008_raw_notifications.sql`: 받은 알림 원문 저장과 수집 함수 (기기 토큰이 맞을 때만 저장)
+   - `0009_hyundai_push.sql`: 현대카드 앱 알림 출처 추가
 3. **구글 로그인**
    1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
    2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.
