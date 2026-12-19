@@ -40,3 +40,8 @@ export function sourceLabel(source: string): string {
 export function providerName(id: string): string {
   return PROVIDERS[id]?.name ?? id;
 }
+
+/** 카드사 결제수단 이름들 (알림에서 직접 등록할 때 고를 수 있게) */
+export const CARD_PAYMENT_METHODS: readonly string[] = Object.values(PROVIDERS)
+  .filter((p) => p.type === "card")
+  .map((p) => p.paymentMethod);

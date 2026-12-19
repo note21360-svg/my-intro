@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 type RecentRow = {
   id: string;
   kind: "expense" | "income" | "excluded";
+  exclude_reason: string | null;
   status: string;
   amount: number;
   tx_date: string;
@@ -37,7 +38,7 @@ function RecentBody({ t }: { t: RecentRow }) {
           <span
             className={`truncate text-base font-semibold text-gray-900 ${t.status === "cancelled" ? "line-through opacity-50" : ""}`}
           >
-            {txLabel({ kind: t.kind, status: t.status, categoryName: t.category?.name ?? null })}
+            {txLabel({ kind: t.kind, status: t.status, categoryName: t.category?.name ?? null, excludeReason: t.exclude_reason })}
           </span>
           {t.status === "cancelled" && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
         </p>
@@ -63,7 +64,7 @@ async function RecentList() {
   const { data } = await supabase
     .from("transactions")
     .select(
-      "id, kind, status, amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
+      "id, kind, exclude_reason, status, amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
     )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })

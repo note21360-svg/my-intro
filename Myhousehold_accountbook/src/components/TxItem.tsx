@@ -8,6 +8,7 @@ import { type TxRow, txLabel } from "@/lib/transactions";
 export type DayTx = {
   id: string;
   kind: "expense" | "income" | "excluded";
+  excludeReason: string | null;
   status: string;
   amount: number;
   paymentMethod: string | null;
@@ -37,6 +38,7 @@ export function toDayTx(t: TxRow): DayTx {
   return {
     id: t.id,
     kind: t.kind,
+    excludeReason: t.exclude_reason,
     status: t.status,
     amount: t.amount,
     paymentMethod: t.payment_method,
@@ -54,7 +56,7 @@ export function toDayTx(t: TxRow): DayTx {
 export function TxItem({ t }: { t: DayTx }) {
   const editable = t.kind !== "excluded" && t.manual;
   const cancelled = t.status === "cancelled";
-  const label = txLabel({ kind: t.kind, status: t.status, categoryName: t.category });
+  const label = txLabel({ kind: t.kind, status: t.status, categoryName: t.category, excludeReason: t.excludeReason });
   return (
     <li className={cancelled ? "opacity-50" : ""}>
       <Wrap href={editable ? `/tx/${t.id}` : null}>

@@ -1,5 +1,6 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
+import Link from "next/link";
 import { computeDashboard, dashboardRange, type Dashboard } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
@@ -45,7 +46,7 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   const pending = (status: string) =>
     supabase.from("transactions").select("id", { count: "exact", head: true }).eq("status", status);
 
-  const [{ data: rows, error }, { data: members }, unclassified, incomePending, needsReview] = await Promise.all([
+  const [{ data: rows, error }, { data: members }, unclassified, incomePending, needsReview, failedRaw] = await Promise.all([
     supabase
       .from("transactions")
       .select(TX_SELECT)
@@ -56,6 +57,12 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
     pending("unclassified"),
     pending("income_pending"),
     pending("needs_review"),
+    // 해석 실패·원거래 없는 취소 알림도 '확인 필요'
+    supabase
+      .from("raw_notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("result", "failed")
+      .is("transaction_id", null),
   ]);
 
   if (error) {
@@ -72,7 +79,7 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   const waiting = [
     { label: "미분류", count: unclassified.count ?? 0 },
     { label: "수입 확인", count: incomePending.count ?? 0 },
-    { label: "확인 필요", count: needsReview.count ?? 0 },
+    { label: "확인 필요", count: (needsReview.count ?? 0) + (failedRaw.count ?? 0) },
   ];
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
@@ -157,9 +164,12 @@ export function DashboardView({
         </dl>
       </section>
 
-      {/* 정리 대기 */}
-      <section className="rounded-2xl border border-gray-200 p-4">
-        <h2 className="text-base font-bold">정리 대기</h2>
+      {/* 정리 대기: 누르면 저녁 정리 화면 */}
+      <Link href="/review" className="block rounded-2xl border border-gray-200 p-4 active:bg-gray-50">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-bold">정리 대기</h2>
+          <span className="text-sm font-medium text-gray-700">오늘 정리 ›</span>
+        </div>
         <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
           {waiting.map((w) => (
             <li key={w.label} className="rounded-xl bg-gray-50 py-2">
@@ -168,8 +178,7 @@ export function DashboardView({
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-xs text-gray-400">저녁 정리 화면은 3단계에서 생겨요. 지금은 건수만 보여요.</p>
-      </section>
+      </Link>
 
       {/* 대분류별 지출 */}
       <section className="rounded-2xl border border-gray-200 p-4">

@@ -34,6 +34,8 @@ export function EntryForm({
   initial,
   submit = saveEntry,
   footer,
+  paymentOptions = MANUAL_PAYMENT_METHODS,
+  rawId,
 }: {
   today: string;
   groups: PickGroup[];
@@ -42,6 +44,8 @@ export function EntryForm({
   initial?: EntryInitial; // 있으면 수정 모드: 지출/급여는 바꿀 수 없다
   submit?: (prev: EntryState, formData: FormData) => Promise<EntryState>;
   footer?: ReactNode; // 폼 맨 아래에 붙일 것 (예: 지우기 버튼)
+  paymentOptions?: readonly string[]; // 결제수단 칩 (알림에서 등록할 때는 카드사도)
+  rawId?: string; // 정리 화면의 '거래로 등록': 저장 후 이 알림에 연결
 }) {
   const [state, action, pending] = useActionState<EntryState, FormData>(submit, { error: null });
 
@@ -52,7 +56,7 @@ export function EntryForm({
   const [date, setDate] = useState(initial?.date ?? today);
   const startPayment = initial ? initial.paymentMethod : lastPayment;
   const [payment, setPayment] = useState(
-    startPayment && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(startPayment) ? startPayment : "현금",
+    startPayment && paymentOptions.includes(startPayment) ? startPayment : paymentOptions[0],
   );
   const [groupId, setGroupId] = useState<string | null>(lastGroup?.id ?? null);
   const [categoryId, setCategoryId] = useState<string | null>(lastGroup ? startCategoryId : null);
@@ -64,6 +68,7 @@ export function EntryForm({
   return (
     <form action={action} className="space-y-5 pb-28">
       <input type="hidden" name="kind" value={kind} />
+      {rawId && <input type="hidden" name="raw_id" value={rawId} />}
 
       {initial ? (
         <p className="text-sm text-gray-500">{kind === "expense" ? "지출" : "급여"} 수정</p>
@@ -122,7 +127,7 @@ export function EntryForm({
           <fieldset className="space-y-2">
             <legend className={label}>결제수단</legend>
             <div className="grid grid-cols-2 gap-2">
-              {MANUAL_PAYMENT_METHODS.map((m) => (
+              {paymentOptions.map((m) => (
                 <label
                   key={m}
                   className={`flex h-12 items-center justify-center rounded-xl border text-base ${payment === m ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300"}`}

@@ -41,6 +41,7 @@
    - `0008_raw_notifications.sql`: 받은 알림 원문 저장과 수집 함수 (기기 토큰이 맞을 때만 저장)
    - `0009_source_names.sql`: 출처 이름 규칙(<회사>_<문자·앱·카톡>) — 새 카드는 DB 변경 없이 추가
    - `0010_auto_transactions.sql`: 받은 알림을 거래로 저장 (중복·취소·온누리 처리)
+   - `0011_review.sql`: 저녁 정리 (분류 지정·지출 제외·수입 확정·수입 아님·무시)
 3. **구글 로그인**
    1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
    2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.

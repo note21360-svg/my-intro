@@ -48,7 +48,7 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
 
   if (!tx) return <Notice text="거래를 찾지 못했어요. 이미 지워졌을 수 있어요." />;
   if (tx.source !== "manual" || tx.kind === "excluded") {
-    return <Notice text="자동 수집 거래는 저녁 정리 화면(3단계)에서 고칠 수 있어요." />;
+    return <Notice text="자동 수집 거래는 여기서 고칠 수 없어요. 정리 전이면 '오늘 정리'에서 분류해요." />;
   }
 
   // 숨긴 분류는 새로 고를 수 없지만, 이 거래가 이미 쓰고 있으면 그대로 보여준다.

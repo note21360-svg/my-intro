@@ -49,3 +49,10 @@ test("월 저축액 입력: 0원 허용, 쉼표 허용, 음수·글자 거부", 
   assert.equal(parseSavingInput("-1"), null);
   assert.equal(parseSavingInput("백만"), null);
 });
+
+test("알림에서 등록할 때만 카드사 결제수단을 허용한다", () => {
+  const f = form({ kind: "expense", amount: "1,000", date: "2026-12-19", payment_method: "현대카드", category_id: CAT });
+  assert.deepEqual(parseEntry(f), { ok: false, error: "payment" });
+  const r = parseEntry(f, ["현대카드", "삼성카드"]);
+  assert.equal(r.ok && r.value.paymentMethod, "현대카드");
+});

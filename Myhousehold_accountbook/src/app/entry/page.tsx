@@ -4,10 +4,13 @@ import { Suspense } from "react";
 import { EntryForm, type PickGroup } from "./EntryForm";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
-import { isValidYmd } from "@/lib/entry";
+import { MANUAL_PAYMENT_METHODS, isValidYmd } from "@/lib/entry";
+import { CARD_PAYMENT_METHODS, sourceLabel } from "@/lib/sources";
 import { todayKst } from "@/lib/kst";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function Form({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
@@ -43,13 +46,36 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
     .limit(1)
     .maybeSingle<{ payment_method: string | null; category_id: string | null }>();
 
+  // 정리 화면의 '거래로 등록': 해석하지 못한 알림 원문을 보면서 직접 입력한다
+  const rawParam = typeof sp.raw === "string" && UUID.test(sp.raw) ? sp.raw : null;
+  const { data: raw } = rawParam
+    ? await supabase
+        .from("raw_notifications")
+        .select("id, source, title, body")
+        .eq("id", rawParam)
+        .eq("result", "failed")
+        .is("transaction_id", null)
+        .maybeSingle<{ id: string; source: string; title: string | null; body: string | null }>()
+    : { data: null };
+
   return (
-    <EntryForm
-      today={isValidYmd(sp.date) ? sp.date : todayKst()}
-      groups={groups}
-      lastPayment={last?.payment_method ?? null}
-      lastCategoryId={last?.category_id ?? null}
-    />
+    <>
+      {raw && (
+        <div className="space-y-1 rounded-2xl bg-amber-50 p-3">
+          <p className="text-xs font-medium text-amber-900">받은 알림 원문 ({sourceLabel(raw.source)}) · 보고 입력해 주세요</p>
+          {raw.title && <p className="text-sm font-semibold break-all">{raw.title}</p>}
+          {raw.body && <p className="text-sm whitespace-pre-wrap break-all">{raw.body}</p>}
+        </div>
+      )}
+      <EntryForm
+        today={isValidYmd(sp.date) ? sp.date : todayKst()}
+        groups={groups}
+        lastPayment={raw ? null : (last?.payment_method ?? null)}
+        lastCategoryId={last?.category_id ?? null}
+        paymentOptions={raw ? [...CARD_PAYMENT_METHODS, ...MANUAL_PAYMENT_METHODS] : MANUAL_PAYMENT_METHODS}
+        rawId={raw?.id}
+      />
+    </>
   );
 }
 

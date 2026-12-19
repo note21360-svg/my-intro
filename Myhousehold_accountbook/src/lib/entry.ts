@@ -56,7 +56,7 @@ export type EntryInput = {
   kind: "expense" | "income";
   amount: number;
   date: YMD;
-  paymentMethod: ManualPaymentMethod | null; // 지출만
+  paymentMethod: string | null; // 지출만 (보통 현금·기타결제, 알림에서 등록할 때는 카드사도)
   categoryId: string | null; // 지출: 고른 소분류. 수입: 서버가 '급여'로 채운다
   countAsPrevMonth: boolean; // 수입만
   detail: string | null;
@@ -76,7 +76,10 @@ export const ENTRY_ERRORS: Record<EntryError, string> = {
 };
 
 /** 폼 값을 검사해 저장할 값으로 바꾼다. */
-export function parseEntry(get: (key: string) => unknown): { ok: true; value: EntryInput } | { ok: false; error: EntryError } {
+export function parseEntry(
+  get: (key: string) => unknown,
+  extraPayments: readonly string[] = [],
+): { ok: true; value: EntryInput } | { ok: false; error: EntryError } {
   const kind = get("kind");
   if (kind !== "expense" && kind !== "income") return { ok: false, error: "kind" };
 
@@ -86,12 +89,13 @@ export function parseEntry(get: (key: string) => unknown): { ok: true; value: En
   const date = get("date");
   if (!isValidYmd(date)) return { ok: false, error: "date" };
 
-  let paymentMethod: ManualPaymentMethod | null = null;
+  let paymentMethod: string | null = null;
   let categoryId: string | null = null;
   if (kind === "expense") {
     const pm = get("payment_method");
-    if (!MANUAL_PAYMENT_METHODS.includes(pm as ManualPaymentMethod)) return { ok: false, error: "payment" };
-    paymentMethod = pm as ManualPaymentMethod;
+    const allowed: readonly string[] = [...MANUAL_PAYMENT_METHODS, ...extraPayments];
+    if (typeof pm !== "string" || !allowed.includes(pm)) return { ok: false, error: "payment" };
+    paymentMethod = pm;
     const cid = get("category_id");
     if (typeof cid !== "string" || !UUID.test(cid)) return { ok: false, error: "category" };
     categoryId = cid;

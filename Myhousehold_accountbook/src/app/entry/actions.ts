@@ -4,12 +4,18 @@
 
 import { redirect } from "next/navigation";
 import { ENTRY_ERRORS, parseEntry } from "@/lib/entry";
+import { CARD_PAYMENT_METHODS } from "@/lib/sources";
 import { createClient } from "@/lib/supabase/server";
 
 export type EntryState = { error: string | null };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 export async function saveEntry(_prev: EntryState, formData: FormData): Promise<EntryState> {
-  const parsed = parseEntry((k) => formData.get(k));
+  const rawRaw = formData.get("raw_id");
+  const rawId = typeof rawRaw === "string" && UUID.test(rawRaw) ? rawRaw : null;
+  // 알림에서 등록할 때만 카드사 결제수단을 고를 수 있다
+  const parsed = parseEntry((k) => formData.get(k), rawId ? CARD_PAYMENT_METHODS : []);
   if (!parsed.ok) return { error: ENTRY_ERRORS[parsed.error] };
   const v = parsed.value;
 
@@ -34,7 +40,7 @@ export async function saveEntry(_prev: EntryState, formData: FormData): Promise<
     categoryId = salary.id;
   }
 
-  const { error } = await supabase.from("transactions").insert({
+  const { data: created, error } = await supabase.from("transactions").insert({
     household_id: me.household_id,
     member_id: me.id,
     kind: v.kind,
@@ -47,7 +53,7 @@ export async function saveEntry(_prev: EntryState, formData: FormData): Promise<
     status: "done",
     source: "manual",
     count_as_prev_month: v.countAsPrevMonth,
-  });
+  }).select("id").single<{ id: string }>();
   if (error) {
     console.error("수동 입력 저장 실패", error.code ?? "unknown");
     return {
@@ -58,10 +64,18 @@ export async function saveEntry(_prev: EntryState, formData: FormData): Promise<
     };
   }
 
+  if (rawId && created) {
+    const { error: linkError } = await supabase.rpc("review_notification", {
+      p_raw: rawId,
+      p_action: "link",
+      p_tx: created.id,
+    });
+    if (linkError) console.error("알림 연결 실패", linkError.code ?? "unknown");
+    redirect("/review");
+  }
+
   redirect(`/?done=${v.kind}`);
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const backToDay = (date: string, done: string) => `/calendar?m=${date.slice(0, 7)}&d=${date}&done=${done}`;
 
 /** 거래 수정 (달력에서). 지출/급여 종류와 출처는 바꾸지 않는다. */
@@ -78,7 +92,7 @@ export async function updateEntry(id: string, _prev: EntryState, formData: FormD
     .eq("id", id)
     .maybeSingle<{ kind: string; source: string; category_id: string | null }>();
   if (!tx) return { error: "거래를 찾지 못했어요. 이미 지워졌을 수 있어요." };
-  if (tx.source !== "manual") return { error: "자동 수집 거래는 저녁 정리 화면(3단계)에서 고쳐요." };
+  if (tx.source !== "manual") return { error: "자동 수집 거래는 여기서 고칠 수 없어요. 정리 전이면 '오늘 정리'에서 분류해요." };
   if (tx.kind !== v.kind) return { error: "지출과 급여는 서로 바꿀 수 없어요. 지우고 다시 입력해 주세요." };
 
   const { error } = await supabase
