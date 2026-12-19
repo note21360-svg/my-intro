@@ -49,6 +49,54 @@ test("현대카드: 모양이 다르면 실패(확인 필요)", () => {
   assert.equal(r.kind, "failed");
 });
 
+// ── 현대카드 앱 알림 (PRD 5.1 앱 알림, 실기기 모양) ──
+test("현대카드 앱 알림 승인 (실기기 모양: 제목 '현대카드', 본문 3줄)", () => {
+  const r = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍*동 님, 현대 모빌리티 승인 3,000원 일시불, 12/19 15:59\n가나다약국\n누적100,000원",
+    receivedAt: at("2026-12-19T15:59:20"),
+  });
+  assert.deepEqual(r, {
+    kind: "card", issuer: "hyundai", action: "approve", amount: 3000, date: "2026-12-19", time: "15:59",
+    merchant: "가나다약국", installmentMonths: null, cardName: "모빌리티",
+  });
+});
+
+test("현대카드 앱 알림 취소 ('승인취소'), 할부 개월", () => {
+  const r = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍*동 님, 현대 모빌리티 승인취소 120,000원 3개월, 12/19 16:00\n주식회사가나다라(\n누적97,000원",
+    receivedAt: at("2026-12-19T16:00:10"),
+  });
+  assert.equal(r.kind, "card");
+  if (r.kind === "card") {
+    assert.equal(r.action, "cancel");
+    assert.equal(r.amount, 120000);
+    assert.equal(r.installmentMonths, 3);
+    assert.equal(r.merchant, "주식회사가나다라");
+  }
+});
+
+test("현대카드 앱 알림: 접힌 모양(가맹점 없음)이나 다른 알림은 실패(확인 필요)", () => {
+  const folded = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍*동 님, 현대 모빌리티 승인 3,000원 일시불, 12/19 15:59",
+    receivedAt: at("2026-12-19T15:59:20"),
+  });
+  assert.equal(folded.kind, "failed");
+  const other = parseNotification("hyundai_push", { title: "현대카드", body: "이번 달 혜택을 확인하세요", receivedAt: at("2026-12-19T10:00:00") });
+  assert.equal(other.kind, "failed");
+});
+
+test("날짜 경계: 1월 1일 00시 05분에 받은 12/31 23:58 현대카드 앱 알림은 전년도 12/31", () => {
+  const r = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍*동 님, 현대 모빌리티 승인 5,000원 일시불, 12/31 23:58\n가나다편의점\n누적5,000원",
+    receivedAt: at("2027-01-01T00:05:00"),
+  });
+  assert.equal(r.kind === "card" && r.date, "2026-12-31");
+});
+
 // ── 삼성카드 카톡 (PRD 5.2) ──
 test("삼성카드 승인 (PRD 예시)", () => {
   const r = parseNotification("samsung_kakao", {

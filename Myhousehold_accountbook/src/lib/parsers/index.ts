@@ -3,6 +3,7 @@
 import type { IngestSource } from "../ingest.ts";
 import { type Parsed, type RawInput, fail } from "./common.ts";
 import { parseHyundai } from "./hyundai.ts";
+import { parseHyundaiPush } from "./hyundaiPush.ts";
 import { parseKakaobank } from "./kakaobank.ts";
 import { parseSamsung } from "./samsung.ts";
 import { parseWoori } from "./woori.ts";
@@ -15,8 +16,7 @@ export function parseNotification(source: IngestSource | string, input: RawInput
       case "hyundai_sms":
         return parseHyundai(input);
       case "hyundai_push":
-        // 실기기 알림 원문을 받은 뒤 PRD 5.1에 모양을 적고 해석기를 만든다 (추측해서 만들지 않음)
-        return fail("현대카드 앱 알림 해석기 준비 중");
+        return parseHyundaiPush(input);
       case "samsung_kakao":
         return parseSamsung(input);
       case "woori_push":
