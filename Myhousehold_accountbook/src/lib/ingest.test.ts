@@ -62,3 +62,11 @@ test("너무 긴 본문은 앞부분만 저장 (DB 한도)", () => {
   const r = parseIngestBody("text/plain", "가".repeat(BODY_MAX + 10), null);
   assert.equal(r.body.length, BODY_MAX);
 });
+
+test("JSON 안에 날것 줄바꿈이 있어도 제목과 본문을 나눠 읽는다 (MacroDroid)", () => {
+  const raw = '{"source":"samsung","title":"삼성카드","body":"[삼성카드]1234취소\n11/29 쿠팡\n-4,090원"}';
+  const r = parseIngestBody("application/json", raw, null);
+  assert.equal(r.source, "samsung_kakao");
+  assert.equal(r.title, "삼성카드");
+  assert.equal(r.body, "[삼성카드]1234취소\n11/29 쿠팡\n-4,090원");
+});

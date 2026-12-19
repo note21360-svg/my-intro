@@ -36,6 +36,19 @@ export function tokenFromHeaders(get: (name: string) => string | null): string |
 
 export type IngestInput = { source: IngestSource; title: string; body: string };
 
+/**
+ * MacroDroid는 알림 글자를 JSON 안에 그대로 끼워 넣어서, 줄바꿈·탭이 날것으로 들어오면 JSON이 깨진다.
+ * 그대로 읽어 보고, 실패하면 날것 줄바꿈·탭만 바꿔서 한 번 더 읽는다. (따옴표가 섞이면 실패 → 원문 전체 보관)
+ */
+function parseLooseJson(raw: string): Record<string, unknown> {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    const fixed = raw.replace(/\r\n|\n|\r|\t/g, (c) => (c === "\t" ? "\\t" : "\\n"));
+    return JSON.parse(fixed) as Record<string, unknown>;
+  }
+}
+
 function str(v: unknown): string {
   return typeof v === "string" ? v : typeof v === "number" ? String(v) : "";
 }
@@ -56,7 +69,7 @@ export function parseIngestBody(contentType: string | null, raw: string, querySo
 
   if (ct.includes("application/json") || /^\s*\{/.test(raw)) {
     try {
-      const j = JSON.parse(raw) as Record<string, unknown>;
+      const j = parseLooseJson(raw);
       if (j && typeof j === "object" && !Array.isArray(j)) {
         source = j.source;
         title = str(j.title);
