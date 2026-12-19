@@ -1,33 +1,22 @@
 // 수집 주소(/api/ingest)로 들어온 요청을 '출처·제목·본문'으로 바꾸는 규칙 (PRD 4장).
 // MacroDroid는 알림의 제목과 본문을 따로 보낸다. 형식이 깨져 와도 원문은 버리지 않는다(PRD 2장 원칙 4).
 
-export type IngestSource =
-  | "hyundai_sms"
-  | "hyundai_push"
-  | "samsung_kakao"
-  | "woori_push"
-  | "kakaobank_push"
-  | "unknown";
+
+import { PROVIDERS, SOURCE_FORMAT } from "./sources.ts";
 
 export const TITLE_MAX = 500;
 export const BODY_MAX = 4000;
 export const REQUEST_MAX_BYTES = 20_000;
 
-const ALIASES: Record<string, IngestSource> = {
-  hyundai: "hyundai_sms",
-  hyundai_sms: "hyundai_sms",
-  hyundai_push: "hyundai_push", // 현대카드 앱 알림 (문자 대신)
-  samsung: "samsung_kakao",
-  samsung_kakao: "samsung_kakao",
-  woori: "woori_push",
-  woori_push: "woori_push",
-  kakaobank: "kakaobank_push",
-  kakaobank_push: "kakaobank_push",
-};
+/** 출처 이름: "<회사>_<받는 방법>" 그대로, 또는 회사 짧은 이름(기본 받는 방법을 붙임). 그 밖은 "unknown" */
+export type IngestSource = string;
 
 export function normalizeSource(input: unknown): IngestSource {
   if (typeof input !== "string") return "unknown";
-  return ALIASES[input.trim().toLowerCase()] ?? "unknown";
+  const v = input.trim().toLowerCase();
+  const p = PROVIDERS[v];
+  if (p) return `${v}_${p.defaultChannel}`;
+  return SOURCE_FORMAT.test(v) ? v : "unknown";
 }
 
 /** 요청 헤더에서 기기 토큰 꺼내기: "Authorization: Bearer …" 또는 "X-Device-Token: …" (주소에는 넣지 않는다: 접속 기록에 남음) */

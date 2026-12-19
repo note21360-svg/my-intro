@@ -11,6 +11,10 @@ test("출처 이름: 짧은 이름과 정식 이름을 받고, 모르는 값은 
   assert.equal(normalizeSource("hyundai_sms"), "hyundai_sms");
   assert.equal(normalizeSource("woori"), "woori_push");
   assert.equal(normalizeSource("evil"), "unknown");
+  assert.equal(normalizeSource("hana_sms"), "hana_sms"); // 목록에 없는 카드도 원문은 저장 (해석기 없으면 확인 필요)
+  assert.equal(normalizeSource("hana_fax"), "unknown");
+  assert.equal(normalizeSource("x_sms"), "unknown");
+  assert.equal(normalizeSource("<script>_sms"), "unknown");
   assert.equal(normalizeSource(undefined), "unknown");
 });
 

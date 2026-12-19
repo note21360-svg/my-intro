@@ -39,7 +39,7 @@
    - `0006_transactions_edit.sql`: 거래 수정·삭제 권한 (삭제는 직접 입력한 거래만)
    - `0007_device_tokens.sql`: 알림 수집 기기 토큰 (원래 값은 저장하지 않고 해시만)
    - `0008_raw_notifications.sql`: 받은 알림 원문 저장과 수집 함수 (기기 토큰이 맞을 때만 저장)
-   - `0009_hyundai_push.sql`: 현대카드 앱 알림 출처 추가
+   - `0009_source_names.sql`: 출처 이름 규칙(<회사>_<문자·앱·카톡>) — 새 카드는 DB 변경 없이 추가
 3. **구글 로그인**
    1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
    2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.
@@ -87,21 +87,23 @@ Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은
 
 **앱에서**: 설정 → 기기 연결 → "이 기기 토큰 발급"을 누르고, 수집 주소와 토큰을 복사한다.
 
-**MacroDroid 매크로 4개**:
+**MacroDroid 매크로** (카드·은행마다 1개):
 
 | 매크로 | 트리거 | 조건 | 출처 이름 |
 |---|---|---|---|
-| 현대카드 | 문자 수신 | 발신번호 1577-6200 | hyundai_sms |
-| 삼성카드 | 알림 수신 | 앱: 카카오톡 / 내용 포함: "삼성" | samsung_kakao |
+| 현대카드 | SMS를 받으면 (데이터 SMS 아님) | 발신번호 15776200 | hyundai_sms |
+| 삼성카드 | 알림 수신 | 앱: 카카오톡 / 제목 포함: "삼성카드" | samsung_kakao |
 | 우리카드 | 알림 수신 | 앱: 우리카드 앱 | woori_push |
 | 카카오뱅크 | 알림 수신 | 앱: 카카오뱅크 | kakaobank_push |
 
-**네 매크로 모두 동작은 같다.** 'HTTP 요청'으로 수집 주소에 POST를 보낸다.
+- 현대카드 앱 알림(hyundai_push) 해석기도 있지만, MacroDroid `[notification]`에는 접힌 첫 줄만 와서 가맹점이 빠진다 (2026-12-19 확인).
 
-- 출처 이름
-- 알림 **제목**과 **본문** (문자는 본문만)
-- 수신 시각
-- 기기 토큰 (헤더)
+**동작은 모두 같다.** 웹 접속 → 'HTTP 요청', POST, 수집 주소.
+
+- 헤더: `Authorization` = `Bearer <기기 토큰>`
+- Body (알림): `{"source":"<출처 이름>","title":"[not_title]","body":"[notification]"}`
+- Body (문자): `{"source":"hyundai_sms","title":"","body":"[sms_message]"}`
+- 매직 텍스트는 입력칸 옆 `…` 버튼으로 넣는다. `[notification_title]`은 동작하지 않는다.
 
 **폰에서 확인할 것**
 
@@ -118,6 +120,17 @@ Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은
 2. 2단계: 자동 수집과 해석기 (현대·삼성·우리·카카오뱅크)
 3. 3단계: 저녁 정리 화면, 자동 분류 규칙, 22시 알림
 4. 4단계: 아내 합류 (아내 카드 알림 추가, 생활비(기타) 분류 삭제)
+
+## 새 카드 추가하는 법
+
+출처 이름은 `<회사>_<받는 방법>`이다. 받는 방법은 `sms`(문자), `push`(앱 알림), `kakao`(카카오톡) 중 하나다. 예: 하나카드 문자 → `hana_sms`.
+
+1. MacroDroid 매크로를 하나 복제하고, 트리거와 Body의 `source`만 새 출처 이름으로 바꾼다. DB는 고칠 필요가 없다. 해석기가 아직 없어도 원문은 저장되고 '확인 필요'로 간다.
+2. 실제 알림 몇 건이 들어오면 Claude Code에 이렇게 요청한다.
+
+> 하나카드 문자(hana_sms) 해석기를 만들어줘. 받은 알림 화면의 실제 원문을 PRD 5장에 가짜 값으로 적고 테스트도 추가해줘.
+
+(개발자 메모: `src/lib/sources.ts`에 회사 1줄, `src/lib/parsers/`에 해석기 파일과 `index.ts` 목록 1줄, 테스트)
 
 ## 알림 형식이 바뀌었을 때
 

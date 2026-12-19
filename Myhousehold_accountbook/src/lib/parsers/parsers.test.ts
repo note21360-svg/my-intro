@@ -282,3 +282,9 @@ test("카카오뱅크: 제목이 비었거나 매직 텍스트 이름 그대로�
 test("출처 모름은 실패", () => {
   assert.equal(parseNotification("unknown", { title: "x", body: "y", receivedAt: new Date() }).kind, "failed");
 });
+
+test("해석기가 아직 없는 새 카드(예: hana_sms)는 실패(확인 필요)로, 오류 없이", () => {
+  const r = parseNotification("hana_sms", { title: null, body: "[Web발신] 하나 승인 1,000원", receivedAt: at("2026-12-19T10:00:00") });
+  assert.deepEqual(r, { kind: "failed", reason: "이 출처의 해석기가 아직 없음" });
+  assert.equal(parseNotification("toString", { title: null, body: "x", receivedAt: at("2026-12-19T10:00:00") }).kind, "failed");
+});

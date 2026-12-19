@@ -3,7 +3,8 @@
 
 import { kstParts, parseYmd, ymd, type YMD } from "../kst.ts";
 
-export type CardIssuer = "hyundai" | "samsung" | "woori";
+/** 카드사: sources.ts PROVIDERS의 키 (예: "hyundai") */
+export type CardIssuer = string;
 
 export type CardParsed = {
   kind: "card";
@@ -17,11 +18,11 @@ export type CardParsed = {
   cardName?: string; // 현대카드: "모빌리티"
 };
 
-export type OnnuriParsed = { kind: "onnuri"; issuer: "samsung"; amount: number };
+export type OnnuriParsed = { kind: "onnuri"; issuer: CardIssuer; amount: number };
 
 export type BankParsed = {
   kind: "bank";
-  bank: "kakaobank";
+  bank: string; // sources.ts PROVIDERS의 키 (예: "kakaobank")
   direction: "in" | "out";
   amount: number;
   date: YMD; // 알림을 받은 날짜

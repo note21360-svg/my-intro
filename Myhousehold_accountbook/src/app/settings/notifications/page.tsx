@@ -8,16 +8,9 @@ import { kstParts } from "@/lib/kst";
 import { parseNotification } from "@/lib/parsers";
 import { describeParsed } from "@/lib/parsers/describe";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
+import { sourceLabel } from "@/lib/sources";
 import { createClient } from "@/lib/supabase/server";
 
-const SOURCE: Record<string, string> = {
-  hyundai_sms: "현대카드 문자",
-  hyundai_push: "현대카드 푸시",
-  samsung_kakao: "삼성카드 카톡",
-  woori_push: "우리카드 푸시",
-  kakaobank_push: "카카오뱅크 푸시",
-  unknown: "출처 모름",
-};
 
 const TONE = {
   ok: "bg-blue-50 text-blue-800",
@@ -83,7 +76,7 @@ async function List() {
         return (
           <li key={n.id} className="space-y-1.5 rounded-2xl border border-gray-200 p-3">
             <p className="flex items-center gap-2 text-xs">
-              <span className="font-medium text-gray-700">{SOURCE[n.source] ?? n.source}</span>
+              <span className="font-medium text-gray-700">{sourceLabel(n.source)}</span>
               <span className="text-gray-400">{when(n.received_at)}</span>
               <span className={`ml-auto rounded-md px-1.5 py-0.5 ${r.cls}`}>{r.label}</span>
             </p>
