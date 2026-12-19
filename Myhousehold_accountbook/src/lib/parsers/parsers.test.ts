@@ -169,6 +169,18 @@ test("우리카드 취소 (PRD 예시), 머리글이 제목으로 와도 읽는�
   assert.equal(r.kind === "card" && r.merchant, "쿠팡(쿠페이)");
 });
 
+test("우리카드 승인 (실기기 모양: 제목 '승인내역', 금액과 누적이 한 줄)", () => {
+  const r = parseNotification("woori_push", {
+    title: "승인내역",
+    body: "[일시불.승인(1234)]12/19 15:54\n12,300원 / 누적:245,600원\n네이버파이낸셜",
+    receivedAt: at("2026-12-19T15:54:19"),
+  });
+  assert.deepEqual(r, {
+    kind: "card", issuer: "woori", action: "approve", amount: 12300, date: "2026-12-19", time: "15:54",
+    merchant: "네이버파이낸셜", installmentMonths: null,
+  });
+});
+
 test("날짜 경계: 밤 23시 50분 우리카드 승인은 그날 날짜", () => {
   const r = parseNotification("woori_push", {
     title: "우리카드",
