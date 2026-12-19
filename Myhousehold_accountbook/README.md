@@ -91,19 +91,19 @@ Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은
 
 | 매크로 | 트리거 | 조건 | 출처 이름 |
 |---|---|---|---|
-| 현대카드 | SMS를 받으면 (데이터 SMS 아님) | 발신번호 15776200 | hyundai_sms |
+| 현대카드 | 알림 수신 | 앱: 현대카드 앱 | hyundai_push |
 | 삼성카드 | 알림 수신 | 앱: 카카오톡 / 제목 포함: "삼성카드" | samsung_kakao |
 | 우리카드 | 알림 수신 | 앱: 우리카드 앱 | woori_push |
 | 카카오뱅크 | 알림 수신 | 앱: 카카오뱅크 | kakaobank_push |
 
-- 현대카드 앱 알림(hyundai_push) 해석기도 있지만, MacroDroid `[notification]`에는 접힌 첫 줄만 와서 가맹점이 빠진다 (2026-12-19 확인).
+- 현대카드는 본문에 **알림 큰 텍스트**(`{not_text_big}`)를 넣어야 가맹점까지 온다. 보통 '알림 텍스트'(`[notification]`)는 접힌 첫 줄만 보낸다 (2026-12-19 확인). 문자로 받을 때는 출처 `hyundai_sms`, Body `{"source":"hyundai_sms","title":"","body":"[sms_message]"}`.
 
 **동작은 모두 같다.** 웹 접속 → 'HTTP 요청', POST, 수집 주소.
 
 - 헤더: `Authorization` = `Bearer <기기 토큰>`
 - Body (알림): `{"source":"<출처 이름>","title":"[not_title]","body":"[notification]"}`
-- Body (문자): `{"source":"hyundai_sms","title":"","body":"[sms_message]"}`
-- 매직 텍스트는 입력칸 옆 `…` 버튼으로 넣는다. `[notification_title]`은 동작하지 않는다.
+- Body (현대카드): `{"source":"hyundai_push","title":"{not_title}","body":"{not_text_big}"}`
+- 매직 텍스트는 입력칸 옆 `…` 버튼으로 넣는다 (직접 타이핑하지 않는다). 대괄호 `[ ]`·중괄호 `{ }` 표기 모두 동작한다. `[notification_title]`은 동작하지 않는다.
 
 **폰에서 확인할 것**
 

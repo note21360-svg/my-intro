@@ -62,6 +62,18 @@ test("현대카드 앱 알림 승인 (실기기 모양: 제목 '현대카드', �
   });
 });
 
+test("현대카드 앱 알림 (실기기 원문: MacroDroid {not_text_big}, 줄 끝에 공백)", () => {
+  const r = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍길동 님, 현대 모빌리티 승인취소 2,000원 일시불, 12/19 16:38 \n가나다약국 \n누적100,000원",
+    receivedAt: at("2026-12-19T16:38:33"),
+  });
+  assert.deepEqual(r, {
+    kind: "card", issuer: "hyundai", action: "cancel", amount: 2000, date: "2026-12-19", time: "16:38",
+    merchant: "가나다약국", installmentMonths: null, cardName: "모빌리티",
+  });
+});
+
 test("현대카드 앱 알림 취소 ('승인취소'), 할부 개월", () => {
   const r = parseNotification("hyundai_push", {
     title: "현대카드",
