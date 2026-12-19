@@ -1,5 +1,6 @@
 // 설정 화면. 우리집 정보, 월 저축액, 닉네임, 알림 수집 기기(토큰), 로그아웃.
 
+import { headers } from "next/headers";
 import { Suspense } from "react";
 import { signOut, updateMonthlySaving, updateNickname } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
@@ -83,6 +84,10 @@ async function NicknameForm() {
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
   const devices = await loadDevices(data.id);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "myhousehold-accountbook.vercel.app";
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const ingestUrl = `${proto}://${host}/api/ingest`;
 
   return (
     <div className="space-y-4">
@@ -146,7 +151,7 @@ async function NicknameForm() {
         </button>
       </form>
 
-      <DeviceTokens devices={devices} />
+      <DeviceTokens devices={devices} ingestUrl={ingestUrl} />
 
       <form action={signOut}>
         <button

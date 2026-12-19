@@ -3,6 +3,7 @@
 // 설정 > 알림 수집 기기: 기기 토큰 발급·폐기 (PRD 10.3)
 // 토큰은 발급 직후 이 화면에서 한 번만 보인다. DB에는 해시만 있어서 다시 보여줄 수 없다.
 
+import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { DEVICE_NAME_MAX } from "@/lib/deviceToken";
 import { issueDeviceToken, revokeDeviceToken, type IssueState } from "./deviceActions";
@@ -71,7 +72,7 @@ function RevokeButton({ id, name }: { id: string; name: string }) {
   );
 }
 
-export function DeviceTokens({ devices }: { devices: DeviceRow[] }) {
+export function DeviceTokens({ devices, ingestUrl }: { devices: DeviceRow[]; ingestUrl: string }) {
   const [state, action, pending] = useActionState<IssueState, FormData>(issueDeviceToken, null);
   const active = devices.filter((d) => !d.revoked);
   const revoked = devices.filter((d) => d.revoked);
@@ -83,6 +84,11 @@ export function DeviceTokens({ devices }: { devices: DeviceRow[] }) {
         <p className="mt-1 text-xs leading-5 text-gray-500">
           카드·은행 알림을 보내는 폰마다 토큰을 하나씩 발급해요. 토큰이 있어야 알림을 받아요.
         </p>
+      </div>
+
+      <div className="space-y-1 rounded-xl bg-gray-50 p-3">
+        <p className="text-xs text-gray-500">수집 주소 (MacroDroid에 넣는 주소)</p>
+        <p className="font-mono text-sm break-all select-all">{ingestUrl}</p>
       </div>
 
       {state?.token && state.name && <TokenBox key={state.token} token={state.token} name={state.name} />}
@@ -133,6 +139,13 @@ export function DeviceTokens({ devices }: { devices: DeviceRow[] }) {
           {pending ? "발급 중…" : "토큰 발급"}
         </button>
       </form>
+
+      <Link
+        href="/settings/notifications"
+        className="flex h-11 items-center justify-center rounded-2xl border border-gray-200 text-sm font-medium text-gray-700 active:bg-gray-50"
+      >
+        받은 알림 보기 ›
+      </Link>
 
       {revoked.length > 0 && (
         <details className="text-sm">

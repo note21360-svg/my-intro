@@ -4,7 +4,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// /api/ingest: 로그인 대신 기기 토큰으로 확인하는 알림 수집 주소
+const PUBLIC_PATHS = ["/login", "/auth", "/api/ingest"];
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
