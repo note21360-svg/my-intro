@@ -33,6 +33,7 @@ type Row = {
   body: string | null;
   received_at: string;
   result: string;
+  note: string | null;
 };
 
 function when(iso: string): string {
@@ -57,7 +58,7 @@ async function List() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("raw_notifications")
-    .select("id, source, title, body, received_at, result")
+    .select("id, source, title, body, received_at, result, note")
     .order("received_at", { ascending: false })
     .limit(30)
     .returns<Row[]>();
@@ -83,6 +84,7 @@ async function List() {
             {n.title && <p className="text-sm font-semibold break-all">{n.title}</p>}
             {n.body && <p className="text-sm whitespace-pre-wrap break-all text-gray-800">{n.body}</p>}
             <Preview row={n} />
+            {n.note && <p className="text-xs text-gray-500">처리 · {n.note}</p>}
           </li>
         );
       })}
@@ -100,7 +102,7 @@ export default function NotificationsPage() {
         <h1 className="text-2xl font-bold">받은 알림</h1>
       </div>
       <p className="text-xs leading-5 text-gray-500">
-        최근 30건. 원문은 결과와 상관없이 모두 보관해요. &lsquo;해석 미리보기&rsquo;는 해석기가 읽은 결과예요. 아직 거래로 저장하지는 않아요(다음 작업).
+        최근 30건. 원문은 결과와 상관없이 모두 보관해요. &lsquo;해석 미리보기&rsquo;는 지금 해석기가 읽은 결과, 오른쪽 위 표시는 거래로 저장한 결과예요 (성공·중복·무시됨·실패). 실패는 &lsquo;확인 필요&rsquo;로 가요.
       </p>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <List />

@@ -32,6 +32,7 @@ async function TxList({ searchParams }: { searchParams: Promise<Record<string, s
     .gte("tx_date", from)
     .lte("tx_date", to)
     .order("tx_date", { ascending: false })
+    .order("tx_time", { ascending: false, nullsFirst: false })
     .order("created_at", { ascending: false })
     .returns<TxRow[]>();
 

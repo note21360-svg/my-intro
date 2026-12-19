@@ -7,16 +7,19 @@ import { DashboardSection } from "./Dashboard";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { formatWon } from "@/lib/money";
+import { txLabel } from "@/lib/transactions";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
 type RecentRow = {
   id: string;
   kind: "expense" | "income" | "excluded";
+  status: string;
   amount: number;
   tx_date: string;
   source: "auto" | "manual";
   payment_method: string | null;
+  counterparty: string | null;
   detail: string | null;
   category: { name: string; parent: { name: string } | null } | null;
 };
@@ -31,18 +34,22 @@ function RecentBody({ t }: { t: RecentRow }) {
               {t.category.parent.name}
             </span>
           )}
-          <span className="truncate text-base font-semibold text-gray-900">
-            {t.category ? t.category.name : "미분류"}
+          <span
+            className={`truncate text-base font-semibold text-gray-900 ${t.status === "cancelled" ? "line-through opacity-50" : ""}`}
+          >
+            {txLabel({ kind: t.kind, status: t.status, categoryName: t.category?.name ?? null })}
           </span>
+          {t.status === "cancelled" && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
         </p>
         <p className="mt-0.5 truncate text-xs text-gray-400">
           {t.tx_date.slice(5).replace("-", "/")}
+          {t.counterparty ? ` · ${t.counterparty}` : ""}
           {t.payment_method ? ` · ${t.payment_method}` : ""}
           {t.detail ? ` · ${t.detail}` : ""}
         </p>
       </div>
       <p
-        className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : ""}`}
+        className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" || t.status === "cancelled" ? "text-gray-400" : ""}`}
       >
         {t.kind === "income" ? "+" : ""}
         {formatWon(t.amount)}
@@ -56,7 +63,7 @@ async function RecentList() {
   const { data } = await supabase
     .from("transactions")
     .select(
-      "id, kind, amount, tx_date, source, payment_method, detail, category:category_id(name, parent:parent_id(name))",
+      "id, kind, status, amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
     )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })
@@ -66,7 +73,7 @@ async function RecentList() {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium text-gray-500">최근 입력 (최신 5건)</h2>
+        <h2 className="text-sm font-medium text-gray-500">최근 거래 (최신 5건)</h2>
         <Link href="/tx" className="px-1 py-2 text-sm font-medium text-gray-700 active:text-gray-400">
           전체 보기 ›
         </Link>

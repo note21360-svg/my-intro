@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { formatWon } from "@/lib/money";
-import type { TxRow } from "@/lib/transactions";
+import { type TxRow, txLabel } from "@/lib/transactions";
 
 export type DayTx = {
   id: string;
@@ -11,6 +11,8 @@ export type DayTx = {
   status: string;
   amount: number;
   paymentMethod: string | null;
+  counterparty: string | null;
+  time: string | null; // "HH:MM"
   detail: string | null;
   memo: string | null;
   group: string | null;
@@ -38,6 +40,8 @@ export function toDayTx(t: TxRow): DayTx {
     status: t.status,
     amount: t.amount,
     paymentMethod: t.payment_method,
+    counterparty: t.counterparty,
+    time: t.tx_time ? t.tx_time.slice(0, 5) : null,
     detail: t.detail,
     memo: t.memo,
     group: t.category?.parent?.name ?? null,
@@ -50,8 +54,7 @@ export function toDayTx(t: TxRow): DayTx {
 export function TxItem({ t }: { t: DayTx }) {
   const editable = t.kind !== "excluded" && t.manual;
   const cancelled = t.status === "cancelled";
-  const label =
-    t.kind === "excluded" ? "지출 제외" : t.status === "needs_review" ? "확인 필요" : (t.category ?? "미분류");
+  const label = txLabel({ kind: t.kind, status: t.status, categoryName: t.category });
   return (
     <li className={cancelled ? "opacity-50" : ""}>
       <Wrap href={editable ? `/tx/${t.id}` : null}>
@@ -66,7 +69,7 @@ export function TxItem({ t }: { t: DayTx }) {
             {cancelled && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
           </p>
           <p className="mt-0.5 truncate text-xs text-gray-400">
-            {[t.paymentMethod, t.kind === "income" && t.prevMonth ? "전달 수입" : null, t.detail, t.memo]
+            {[t.time, t.counterparty, t.paymentMethod, t.kind === "income" && t.prevMonth ? "전달 수입" : null, t.detail, t.memo]
               .filter(Boolean)
               .join(" · ")}
           </p>

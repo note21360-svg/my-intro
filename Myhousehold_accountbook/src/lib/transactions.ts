@@ -5,7 +5,7 @@ import type { YMD } from "./kst.ts";
 
 /** 화면들이 읽어 오는 칸 (Supabase select 문자열과 짝) */
 export const TX_SELECT =
-  "id, kind, status, amount, tx_date, member_id, count_as_prev_month, payment_method, detail, memo, source, " +
+  "id, kind, status, amount, tx_date, tx_time, member_id, count_as_prev_month, payment_method, counterparty, detail, memo, source, " +
   "category:category_id(name, kind, parent:parent_id(name, sort_order))";
 
 export type TxRow = {
@@ -14,9 +14,11 @@ export type TxRow = {
   status: "unclassified" | "done" | "income_pending" | "needs_review" | "cancelled";
   amount: number;
   tx_date: YMD;
+  tx_time: string | null; // "HH:MM:SS", 자동 수집만
   member_id: string;
   count_as_prev_month: boolean;
   payment_method: string | null;
+  counterparty: string | null; // 가맹점 또는 상대방 (자동 수집)
   detail: string | null;
   memo: string | null;
   source: "auto" | "manual";
@@ -26,6 +28,14 @@ export type TxRow = {
     parent: { name: string; sort_order: number } | null;
   } | null;
 };
+
+/** 거래 한 줄의 큰 글씨: 분류 이름, 없으면 상태 */
+export function txLabel(t: { kind: string; status: string; categoryName: string | null }): string {
+  if (t.kind === "excluded") return "지출 제외";
+  if (t.status === "needs_review") return "확인 필요";
+  if (t.status === "income_pending") return "수입 확인 대기";
+  return t.categoryName ?? "미분류";
+}
 
 /** 지출 합계에 넣는 거래: 지출이면서 취소·확인 필요가 아닌 것 (제외 거래는 kind가 excluded) */
 export function countsAsExpense(t: Pick<TxRow, "kind" | "status">): boolean {
