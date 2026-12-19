@@ -105,6 +105,12 @@ export function CalendarView({
           <span className="ml-1 text-sm text-gray-500">/ 예산 {formatWon(cal.monthBudget)}</span>
         </span>
       </div>
+      <Link
+        href={`/tx?m=${cal.month}`}
+        className="flex h-11 items-center justify-center rounded-2xl border border-gray-200 text-sm font-medium text-gray-700 active:bg-gray-50"
+      >
+        {m}월 전체 거래 목록 보기 ›
+      </Link>
 
       {/* 달력 */}
       <div className="grid grid-cols-[repeat(7,minmax(0,1fr))_minmax(0,1.15fr)] gap-1">

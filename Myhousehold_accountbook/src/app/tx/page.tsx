@@ -74,6 +74,13 @@ async function TxList({ searchParams }: { searchParams: Promise<Record<string, s
         </Link>
       </div>
 
+      <Link
+        href={month === monthOf(today) ? "/calendar" : `/calendar?m=${month}`}
+        className="flex h-11 items-center justify-center rounded-2xl border border-gray-200 text-sm font-medium text-gray-700 active:bg-gray-50"
+      >
+        {mm}월 달력으로 보기 ›
+      </Link>
+
       <p className="flex justify-between rounded-2xl bg-gray-50 p-3 text-sm">
         <span className="text-gray-500">거래 {rows.length}건</span>
         <span>
