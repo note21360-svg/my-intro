@@ -86,6 +86,18 @@ test("삼성카드 취소 (PRD 예시): 시각 없음, 마이너스 금액은 �
   });
 });
 
+test("삼성카드 취소 (실기기 모양: 승인과 같은 모양, 금액 앞 '-', 시각 있음)", () => {
+  const r = parseNotification("samsung_kakao", {
+    title: "삼성카드",
+    body: "삼성1234취소 홍*동\n-23,400원 일시불\n12/19 15:45 쿠팡\n누적488,900원",
+    receivedAt: at("2026-12-19T15:45:37"),
+  });
+  assert.deepEqual(r, {
+    kind: "card", issuer: "samsung", action: "cancel", amount: 23400, date: "2026-12-19", time: "15:45",
+    merchant: "쿠팡", installmentMonths: null,
+  });
+});
+
 test("삼성카드 취소: 1월에 받은 12/30 취소는 전년도", () => {
   const r = parseNotification("samsung_kakao", {
     title: "삼성카드",

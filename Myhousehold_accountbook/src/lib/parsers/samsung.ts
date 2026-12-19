@@ -18,23 +18,26 @@ export function parseSamsung(input: RawInput): Parsed {
   }
 
   // 승인: 삼성1234승인 이*우 / 214,000원 일시불 / 12/03 10:27 (주)대한항공 / 누적729,000원
-  if (/삼성\d{4}승인/.test(all)) {
-    const amountLine = ls.find((l) => /^[\d,]+원\s+\S/.test(l));
-    const am = amountLine ? /^([\d,]+)원\s+(.*)$/.exec(amountLine) : null;
+  // 취소(실기기 모양): 삼성1234취소 이*우 / -31,800원 일시불 / 12/19 15:45 쿠팡 / 누적…원  (금액 앞 '-', 시각 있음)
+  const head = /삼성\d{4}(승인|취소)/.exec(all);
+  if (head) {
+    const action = head[1] === "승인" ? "approve" : "cancel";
+    const amountLine = ls.find((l) => /^-?[\d,]+원\s+\S/.test(l));
+    const am = amountLine ? /^-?([\d,]+)원\s+(.*)$/.exec(amountLine) : null;
     const amount = am ? parseAmount(am[1]) : null;
-    if (!am || !amount) return fail("삼성카드 승인 금액을 읽지 못함");
+    if (!am || !amount) return fail(`삼성카드 ${head[1]} 금액을 읽지 못함`);
     const inst = parseInstallment(am[2]);
     if (inst === undefined) return fail("일시불/할부를 읽지 못함");
     const dtLine = ls.find((l) => /^\d{2}\/\d{2}\s+\d{2}:\d{2}\s+\S/.test(l));
     const dt = dtLine ? /^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})\s+(.+)$/.exec(dtLine) : null;
-    if (!dt) return fail("승인 날짜·시각·가맹점을 읽지 못함");
+    if (!dt) return fail(`${head[1]} 날짜·시각·가맹점을 읽지 못함`);
     const date = resolveMonthDay(dt[1], dt[2], received);
     const time = validTime(dt[3], dt[4]);
     if (!date || !time) return fail("없는 날짜·시각");
-    return { kind: "card", issuer: "samsung", action: "approve", amount, date, time, merchant: dt[5].trim(), installmentMonths: inst };
+    return { kind: "card", issuer: "samsung", action, amount, date, time, merchant: dt[5].trim(), installmentMonths: inst };
   }
 
-  // 취소: [삼성카드]1234취소 / 11/29 쿠팡 / -4,090원  (시각 없음)
+  // 취소(PRD 예시 모양): [삼성카드]1234취소 / 11/29 쿠팡 / -4,090원  (시각 없음)
   if (/\[삼성카드\]\s*\d{4}취소/.test(all)) {
     const dLine = ls.find((l) => /^\d{2}\/\d{2}\s+\S/.test(l));
     const d = dLine ? /^(\d{2})\/(\d{2})\s+(.+)$/.exec(dLine) : null;
