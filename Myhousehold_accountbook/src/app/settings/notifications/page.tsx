@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { kstParts } from "@/lib/kst";
+import { parseNotification } from "@/lib/parsers";
+import { describeParsed } from "@/lib/parsers/describe";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,6 +17,12 @@ const SOURCE: Record<string, string> = {
   kakaobank_push: "카카오뱅크 푸시",
   unknown: "출처 모름",
 };
+
+const TONE = {
+  ok: "bg-blue-50 text-blue-800",
+  ignored: "bg-gray-50 text-gray-500",
+  failed: "bg-red-50 text-red-800",
+} as const;
 
 const RESULT: Record<string, { label: string; cls: string }> = {
   pending: { label: "해석 전", cls: "bg-gray-100 text-gray-600" },
@@ -37,6 +45,17 @@ function when(iso: string): string {
   const p = kstParts(new Date(iso));
   const two = (n: number) => String(n).padStart(2, "0");
   return `${p.month}/${p.day} ${two(p.hour)}:${two(p.minute)}`;
+}
+
+function Preview({ row }: { row: Row }) {
+  const d = describeParsed(
+    parseNotification(row.source, { title: row.title, body: row.body, receivedAt: new Date(row.received_at) }),
+  );
+  return (
+    <p className={`rounded-lg px-2 py-1.5 text-xs leading-5 ${TONE[d.tone]}`}>
+      <span className="font-medium">해석 미리보기</span> · {d.text}
+    </p>
+  );
 }
 
 async function List() {
@@ -69,6 +88,7 @@ async function List() {
             </p>
             {n.title && <p className="text-sm font-semibold break-all">{n.title}</p>}
             {n.body && <p className="text-sm whitespace-pre-wrap break-all text-gray-800">{n.body}</p>}
+            <Preview row={n} />
           </li>
         );
       })}
@@ -86,7 +106,7 @@ export default function NotificationsPage() {
         <h1 className="text-2xl font-bold">받은 알림</h1>
       </div>
       <p className="text-xs leading-5 text-gray-500">
-        최근 30건. 원문은 결과와 상관없이 모두 보관해요. 카드별 해석은 다음 작업에서 붙어요.
+        최근 30건. 원문은 결과와 상관없이 모두 보관해요. &lsquo;해석 미리보기&rsquo;는 해석기가 읽은 결과예요. 아직 거래로 저장하지는 않아요(다음 작업).
       </p>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <List />
