@@ -25,6 +25,7 @@ export type TxReview = {
   categoryId: string | null;
   reason: ExcludeReason | null;
   prevMonth: boolean;
+  remember: boolean; // '앞으로 이 이름은 항상 이렇게' → 규칙 저장 (무시는 제외)
   detail: string | null;
   memo: string | null;
 };
@@ -75,6 +76,15 @@ export function parseTxReview(get: (k: string) => unknown): { ok: true; value: T
 
   return {
     ok: true,
-    value: { id, action: a, categoryId, reason, prevMonth: a === "income" && get("prev_month") === "on", detail, memo },
+    value: {
+      id,
+      action: a,
+      categoryId,
+      reason,
+      prevMonth: a === "income" && get("prev_month") === "on",
+      remember: a !== "ignore" && get("remember") === "on",
+      detail,
+      memo,
+    },
   };
 }

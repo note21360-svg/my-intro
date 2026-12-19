@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { parseSavingInput } from "@/lib/entry";
-import { normalizeNickname } from "@/lib/nickname";
+import { SELF_NAME_MAX, normalizeName, normalizeNickname } from "@/lib/nickname";
 import { createClient } from "@/lib/supabase/server";
 
 /** 구글 로그인 시작: 구글 화면으로 보낸다. 돌아올 곳은 /auth/callback */
@@ -60,4 +60,21 @@ export async function updateMonthlySaving(formData: FormData) {
   const { error } = await supabase.from("households").update({ monthly_saving: saving }).eq("id", me.household_id);
   if (error) redirect("/settings?error=save");
   redirect("/?done=saving");
+}
+
+/** 본인 이름 저장 (PRD 6.1·6.3: 내 계좌 간 이체 판별용). 비우면 판별하지 않는다. */
+export async function updateSelfName(formData: FormData) {
+  const raw = formData.get("self_name");
+  const blank = typeof raw === "string" && raw.trim() === "";
+  const name = blank ? null : normalizeName(raw, SELF_NAME_MAX);
+  if (!blank && !name) redirect("/settings?error=self_name");
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) redirect("/login");
+
+  const { error } = await supabase.from("members").update({ self_name: name }).eq("user_id", userId);
+  if (error) redirect("/settings?error=save");
+  redirect("/?done=self_name");
 }

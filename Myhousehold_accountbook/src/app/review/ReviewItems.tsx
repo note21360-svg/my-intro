@@ -64,6 +64,19 @@ function TextInputs() {
   );
 }
 
+/** '앞으로 이 이름은 항상 이렇게' (기본 켬, PRD 6장) */
+function Remember({ name }: { name: string | null }) {
+  if (!name) return null;
+  return (
+    <label className="flex min-h-11 items-center gap-3 rounded-xl bg-gray-50 px-3">
+      <input type="checkbox" name="remember" defaultChecked className="h-5 w-5 shrink-0 accent-gray-900" />
+      <span className="min-w-0 text-sm text-gray-700">
+        앞으로 <span className="font-semibold">&lsquo;{name}&rsquo;</span>은(는) 항상 이렇게
+      </span>
+    </label>
+  );
+}
+
 function ErrorText({ state }: { state: ReviewState }) {
   return state.error ? (
     <p role="alert" className="rounded-xl bg-red-50 p-2 text-sm text-red-800">
@@ -140,6 +153,7 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
       )}
 
       <TextInputs />
+      <Remember name={t.counterparty} />
       <ErrorText state={state} />
       <div className="flex gap-2">
         {t.status === "needs_review" && (
@@ -188,6 +202,7 @@ function IncomePanel({ t }: { t: ReviewTx }) {
         />
       </label>
       <TextInputs />
+      <Remember name={t.counterparty} />
       <ErrorText state={state} />
       <div className="grid grid-cols-2 gap-2">
         <button

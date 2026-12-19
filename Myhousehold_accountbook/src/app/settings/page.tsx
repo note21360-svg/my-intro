@@ -2,11 +2,12 @@
 
 import { headers } from "next/headers";
 import { Suspense } from "react";
-import { signOut, updateMonthlySaving, updateNickname } from "@/app/actions";
+import Link from "next/link";
+import { signOut, updateMonthlySaving, updateNickname, updateSelfName } from "@/app/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { kstParts } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
-import { NICKNAME_MAX } from "@/lib/nickname";
+import { NICKNAME_MAX, SELF_NAME_MAX } from "@/lib/nickname";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
@@ -14,6 +15,7 @@ import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
   nickname: { text: `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`, ok: false },
+  self_name: { text: `본인 이름은 ${SELF_NAME_MAX}자까지 입력해 주세요.`, ok: false },
   save: { text: "저장하지 못했어요. 잠시 후 다시 해 주세요.", ok: false },
 };
 
@@ -73,12 +75,13 @@ async function NicknameForm() {
   if (!userId) return <p className="text-sm text-red-700">다시 로그인해 주세요.</p>;
   const { data } = await supabase
     .from("members")
-    .select("id, email, display_name, is_income_counted, households(name, monthly_saving)")
+    .select("id, email, display_name, self_name, is_income_counted, households(name, monthly_saving)")
     .eq("user_id", userId)
     .maybeSingle<{
       id: string;
       email: string;
       display_name: string | null;
+      self_name: string | null;
       is_income_counted: boolean;
       households: { name: string; monthly_saving: number } | null;
     }>();
@@ -150,6 +153,38 @@ async function NicknameForm() {
           저장
         </button>
       </form>
+
+      <form action={updateSelfName} className="space-y-3 rounded-2xl border border-gray-200 p-4">
+        <label htmlFor="self_name" className="block text-sm font-medium text-gray-700">
+          본인 이름 (이체 판별용)
+        </label>
+        <input
+          id="self_name"
+          name="self_name"
+          defaultValue={data.self_name ?? ""}
+          maxLength={SELF_NAME_MAX}
+          autoComplete="name"
+          placeholder="카카오뱅크에 찍히는 이름"
+          className="h-12 w-full rounded-xl border border-gray-300 px-3 text-base"
+        />
+        <p className="text-xs leading-5 text-gray-500">
+          카카오뱅크 보낸 사람·받는 곳에 이 이름이 있으면 내 계좌 간 이체로 보고 수입·지출에서 빼요. 비우면 판별하지 않아요.
+        </p>
+        <button
+          type="submit"
+          className="h-12 w-full rounded-2xl bg-gray-900 text-base font-medium text-white active:bg-gray-700"
+        >
+          저장
+        </button>
+      </form>
+
+      <Link
+        href="/settings/rules"
+        className="flex h-14 items-center justify-between rounded-2xl border border-gray-200 px-4 text-base font-medium active:bg-gray-50"
+      >
+        자동 분류 규칙
+        <span aria-hidden className="text-gray-400">›</span>
+      </Link>
 
       <DeviceTokens devices={devices} ingestUrl={ingestUrl} />
 

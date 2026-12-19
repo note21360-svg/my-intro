@@ -38,6 +38,7 @@ export async function reviewTx(_prev: ReviewState, fd: FormData): Promise<Review
     p_memo: v.memo,
     p_reason: v.reason,
     p_prev_month: v.prevMonth,
+    p_remember: v.remember,
   });
   if (error) {
     console.error("정리 저장 실패", error.code ?? "unknown");

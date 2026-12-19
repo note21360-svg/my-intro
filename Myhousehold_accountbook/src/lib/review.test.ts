@@ -36,3 +36,10 @@ test("제외 사유 이름", () => {
   assert.equal(excludeReasonLabel("card_bill"), "카드대금");
   assert.equal(excludeReasonLabel("not_income"), "수입 아님");
 });
+
+test("'항상 이렇게'는 무시에는 적용하지 않는다", () => {
+  const r = parseTxReview(form({ id: ID, action: "exclude", reason: "card_bill", remember: "on" }));
+  assert.equal(r.ok && r.value.remember, true);
+  const i = parseTxReview(form({ id: ID, action: "ignore", remember: "on" }));
+  assert.equal(i.ok && i.value.remember, false);
+});
