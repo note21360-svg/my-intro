@@ -1,5 +1,6 @@
 // 첫 화면: 대시보드(PRD 8.6), 최근 입력. 직접 입력한 거래는 눌러서 수정·삭제.
 
+import { Gowun_Batang } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions";
@@ -7,6 +8,7 @@ import { DashboardSection } from "./Dashboard";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { relativeDayLabel, todayKst } from "@/lib/kst";
+import { GroupBadge } from "@/components/GroupBadge";
 import { formatWon } from "@/lib/money";
 import { txLabel } from "@/lib/transactions";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
@@ -24,7 +26,7 @@ type RecentRow = {
   payment_method: string | null;
   counterparty: string | null;
   detail: string | null;
-  category: { name: string; parent: { name: string } | null } | null;
+  category: { name: string; parent: { name: string; color_index: number | null } | null } | null;
 };
 
 function RecentBody({ t }: { t: RecentRow }) {
@@ -33,12 +35,10 @@ function RecentBody({ t }: { t: RecentRow }) {
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5">
           {t.category?.parent && (
-            <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
-              {t.category.parent.name}
-            </span>
+            <GroupBadge name={t.category.parent.name} colorIndex={t.category.parent.color_index} income={t.kind === "income"} />
           )}
           <span
-            className={`truncate text-base font-semibold text-gray-900 ${t.status === "cancelled" ? "line-through opacity-50" : ""}`}
+            className={`truncate ${t.category?.parent ? "text-[13px] font-medium text-gray-700" : "text-base font-semibold text-gray-900"} ${t.status === "cancelled" ? "line-through opacity-50" : ""}`}
           >
             {txLabel({ kind: t.kind, status: t.status, categoryName: t.category?.name ?? null, excludeReason: t.exclude_reason })}
           </span>
@@ -82,7 +82,7 @@ async function RecentList() {
   const { data } = await supabase
     .from("transactions")
     .select(
-      "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
+      "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name, color_index))",
     )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })
@@ -187,10 +187,13 @@ async function HomeContent() {
   );
 }
 
+// 제목 글씨체: 고운바탕 (구글 글씨체, 빌드할 때 받아서 앱과 같이 배포된다)
+const titleFont = Gowun_Batang({ weight: "700", subsets: ["latin"], display: "swap", preload: false });
+
 export default function Home(props: PageProps<"/">) {
   return (
     <main className="px-4 pt-6 pb-6">
-      <h1 className="text-2xl font-bold">우리집가계부</h1>
+      <h1 className={`${titleFont.className} text-2xl font-bold`}>우리집가계부</h1>
       <p className="mt-1 mb-5 text-sm text-gray-500">ㅈㅇㅈㅇ</p>
       <Suspense>
         <DoneNotice searchParams={props.searchParams} />

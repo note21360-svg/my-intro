@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { computeDashboard, dashboardRange, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
+import { categoryColor } from "@/lib/categoryColors";
 import { formatWon } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
 import { TX_SELECT, toExpenses, toIncomes, type TxRow } from "@/lib/transactions";
@@ -84,10 +85,6 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
-/** 도넛 색: 큰 순서 5개만 각자 색(색약에도 구분되도록 검증된 순서), 나머지는 회색 '그 외' */
-const DONUT_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"];
-const DONUT_OTHER = "#9ca3af";
-
 function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
   const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
   return (
@@ -100,7 +97,7 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
             cx={80}
             cy={80}
             fill="none"
-            stroke={s.colorIndex === null ? DONUT_OTHER : DONUT_COLORS[s.colorIndex]}
+            stroke={categoryColor(s.colorIndex)}
             strokeWidth={22}
             pathLength={100}
             strokeDasharray={`${Math.max(s.share * 100 - gap, 0.2)} 100`}
@@ -190,7 +187,10 @@ export function DashboardView({
       <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-bold">
-            이번 주 ({md(d.week.start)} ~ {md(d.week.end)})
+            이번 주{" "}
+            <span className="text-[13px] font-normal text-gray-500">
+              ({md(d.week.start)} ~ {md(d.week.end)})
+            </span>
           </h2>
           <SignalDot signal={d.signals.week} />
         </div>
@@ -277,12 +277,12 @@ export function DashboardView({
           <>
             <Donut slices={donutSlices(d.byGroup)} label={`${m}월 지출`} total={d.monthSpent} />
             <ul className="mt-2">
-              {d.byGroup.map((g, i) => (
+              {d.byGroup.map((g) => (
                 <li key={g.name} className="flex items-center gap-2 border-t border-gray-100 py-1.5 text-sm">
                   <span
                     aria-hidden
                     className="h-3 w-3 shrink-0 rounded"
-                    style={{ background: i < DONUT_COLORS.length ? DONUT_COLORS[i] : DONUT_OTHER }}
+                    style={{ background: categoryColor(g.colorIndex) }}
                   />
                   <span className="flex-1 truncate">{g.name}</span>
                   <span className="font-semibold tabular-nums">{formatWon(g.amount)}</span>

@@ -19,6 +19,7 @@ export type ExpenseForDashboard = {
   date: YMD;
   group: string | null; // 대분류 이름 (없으면 미분류)
   groupOrder: number; // 대분류 순서
+  groupColor?: number | null; // 대분류 고정 색 번호 (없으면 회색)
 };
 
 export type Dashboard = {
@@ -33,7 +34,7 @@ export type Dashboard = {
   today: { spent: number; budget: number }; // 오늘 지출, 오늘 예산(= 하루 예산)
   week: { start: YMD; end: YMD; budget: number; spent: number; left: number };
   signals: { today: Signal; week: Signal; month: Signal };
-  byGroup: { name: string; amount: number }[]; // 이번 달 대분류별 (큰 순)
+  byGroup: { name: string; amount: number; colorIndex: number | null }[]; // 이번 달 대분류별 (큰 순)
 };
 
 /** 신호등: 기준 이하면 초록, 넘으면 빨강. 기준이 0원이면(예산 없음) 띄우지 않는다 (PRD 8.5: 경고 없음). */
@@ -77,10 +78,10 @@ export function computeDashboard(
   const todayBudget = dailyBudget(month, monthBudget);
   const expectedToDate = expectedSpendToDate(month, monthBudget, today);
 
-  const groups = new Map<string, { amount: number; order: number }>();
+  const groups = new Map<string, { amount: number; order: number; color: number | null }>();
   for (const e of inMonth) {
     const name = e.group ?? "미분류";
-    const g = groups.get(name) ?? { amount: 0, order: e.group ? e.groupOrder : 1e9 };
+    const g = groups.get(name) ?? { amount: 0, order: e.group ? e.groupOrder : 1e9, color: e.group ? (e.groupColor ?? null) : null };
     g.amount += e.amount;
     groups.set(name, g);
   }
@@ -104,26 +105,21 @@ export function computeDashboard(
     },
     byGroup: [...groups.entries()]
       .sort((a, b) => b[1].amount - a[1].amount || a[1].order - b[1].order)
-      .map(([name, g]) => ({ name, amount: g.amount })),
+      .map(([name, g]) => ({ name, amount: g.amount, colorIndex: g.color })),
   };
 }
 
-/** 도넛 차트 조각: 큰 순서 앞 N개는 각자 색, 나머지는 '그 외' 하나로 묶는다(색이 너무 많아지면 구분이 어려워서). */
+/** 도넛 차트 조각: 대분류마다 고정 색(colorIndex), 큰 순서로 이어 붙인다. */
 export type DonutSlice = { name: string; amount: number; colorIndex: number | null; start: number; share: number };
-export function donutSlices(byGroup: { name: string; amount: number }[], topN = 5): DonutSlice[] {
-  const total = byGroup.reduce((s, g) => s + g.amount, 0);
+export function donutSlices(byGroup: { name: string; amount: number; colorIndex: number | null }[]): DonutSlice[] {
+  const total = byGroup.reduce((s, g) => s + Math.max(0, g.amount), 0);
   if (total <= 0) return [];
-  const parts: { name: string; amount: number; colorIndex: number | null }[] = byGroup
-    .slice(0, topN)
-    .map((g, i) => ({ ...g, colorIndex: i }));
-  const restAmount = byGroup.slice(topN).reduce((s, g) => s + g.amount, 0);
-  if (restAmount > 0) parts.push({ name: "그 외", amount: restAmount, colorIndex: null });
   let start = 0;
-  return parts
-    .filter((p) => p.amount > 0)
-    .map((p) => {
-      const share = p.amount / total;
-      const slice = { ...p, start, share };
+  return byGroup
+    .filter((g) => g.amount > 0)
+    .map((g) => {
+      const share = g.amount / total;
+      const slice = { ...g, start, share };
       start += share;
       return slice;
     });

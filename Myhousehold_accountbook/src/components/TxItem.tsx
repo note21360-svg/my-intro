@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { GroupBadge } from "@/components/GroupBadge";
 import { formatWon } from "@/lib/money";
 import { type TxRow, txLabel } from "@/lib/transactions";
 
@@ -18,6 +19,7 @@ export type DayTx = {
   detail: string | null;
   memo: string | null;
   group: string | null;
+  groupColor: number | null; // 대분류 고정 색 번호
   category: string | null;
   prevMonth: boolean;
   manual: boolean; // 직접 입력한 거래만 여기서 고친다
@@ -49,6 +51,7 @@ export function toDayTx(t: TxRow): DayTx {
     detail: t.detail,
     memo: t.memo,
     group: t.category?.parent?.name ?? null,
+    groupColor: t.category?.parent?.color_index ?? null,
     category: t.category?.name ?? null,
     prevMonth: t.count_as_prev_month,
     manual: t.source === "manual",
@@ -64,10 +67,10 @@ export function TxItem({ t }: { t: DayTx }) {
       <Wrap href={editable ? `/tx/${t.id}` : null}>
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5">
-            {t.group && (
-              <span className="shrink-0 rounded-md bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">{t.group}</span>
-            )}
-            <span className={`truncate text-base font-semibold text-gray-900 ${cancelled ? "line-through" : ""}`}>
+            {t.group && <GroupBadge name={t.group} colorIndex={t.groupColor} income={t.kind === "income"} />}
+            <span
+              className={`truncate ${t.group ? "text-[13px] font-medium text-gray-700" : "text-base font-semibold text-gray-900"} ${cancelled ? "line-through" : ""}`}
+            >
               {label}
             </span>
             {cancelled && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}

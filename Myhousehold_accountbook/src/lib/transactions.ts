@@ -7,7 +7,7 @@ import { excludeReasonLabel } from "./review.ts";
 /** 화면들이 읽어 오는 칸 (Supabase select 문자열과 짝) */
 export const TX_SELECT =
   "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, tx_time, member_id, count_as_prev_month, payment_method, counterparty, detail, memo, source, " +
-  "category:category_id(name, kind, parent:parent_id(name, sort_order))";
+  "category:category_id(name, kind, parent:parent_id(name, sort_order, color_index))";
 
 export type TxRow = {
   id: string;
@@ -28,7 +28,7 @@ export type TxRow = {
   category: {
     name: string;
     kind: "expense" | "income";
-    parent: { name: string; sort_order: number } | null;
+    parent: { name: string; sort_order: number; color_index: number | null } | null;
   } | null;
 };
 
@@ -70,7 +70,7 @@ export function toIncomes(rows: TxRow[], countedMemberIds: Set<string>): IncomeF
     }));
 }
 
-export type ExpenseItem = { amount: number; date: YMD; group: string | null; groupOrder: number };
+export type ExpenseItem = { amount: number; date: YMD; group: string | null; groupOrder: number; groupColor: number | null };
 
 export function toExpenses(rows: TxRow[]): ExpenseItem[] {
   return rows.filter(countsAsExpense).map((t) => ({
@@ -78,5 +78,6 @@ export function toExpenses(rows: TxRow[]): ExpenseItem[] {
     date: t.tx_date,
     group: t.category?.parent?.name ?? null,
     groupOrder: t.category?.parent?.sort_order ?? 1e9,
+    groupColor: t.category?.parent?.color_index ?? null,
   }));
 }

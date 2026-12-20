@@ -107,14 +107,28 @@ test("이번 달 신호등: 오늘까지 적정 사용액과 비교, 예산 0원
   assert.deepEqual(none.signals, { today: null, week: null, month: null });
 });
 
-test("도넛: 큰 순서 5개는 각자 색, 나머지는 '그 외' 회색 하나, 비율 합은 1", () => {
-  const g = [60, 50, 40, 30, 20, 10, 5].map((a, i) => ({ name: `분류${i}`, amount: a * 1000 }));
+test("도넛: 대분류마다 고정 색 그대로, 순위와 상관없음, 비율 합은 1", () => {
+  const g = [60, 50, 40, 30, 20, 10, 5].map((a, i) => ({ name: `분류${i}`, amount: a * 1000, colorIndex: 6 - i }));
   const s = donutSlices(g);
-  assert.deepEqual(s.map((x) => x.colorIndex), [0, 1, 2, 3, 4, null]);
-  assert.equal(s[5].name, "그 외");
-  assert.equal(s[5].amount, 15_000);
+  assert.equal(s.length, 7); // '그 외'로 묶지 않음
+  assert.deepEqual(s.map((x) => x.colorIndex), [6, 5, 4, 3, 2, 1, 0]);
   assert.ok(Math.abs(s.reduce((a, x) => a + x.share, 0) - 1) < 1e-9);
-  assert.ok(Math.abs(s[5].start + s[5].share - 1) < 1e-9);
-  assert.equal(donutSlices(g.slice(0, 3)).length, 3); // 5개 이하면 '그 외' 없음
+  assert.ok(Math.abs(s[6].start + s[6].share - 1) < 1e-9);
   assert.deepEqual(donutSlices([]), []);
+});
+
+test("대분류별: 색 번호가 따라오고, 미분류는 색 없음(회색)", () => {
+  const d = computeDashboard(
+    "2027-01-20",
+    [],
+    [
+      { amount: 30_000, date: "2027-01-03", group: "식비", groupOrder: 4, groupColor: 3 },
+      { amount: 10_000, date: "2027-01-05", group: null, groupOrder: 1e9, groupColor: null },
+    ],
+    SAVING,
+  );
+  assert.deepEqual(d.byGroup, [
+    { name: "식비", amount: 30_000, colorIndex: 3 },
+    { name: "미분류", amount: 10_000, colorIndex: null },
+  ]);
 });
