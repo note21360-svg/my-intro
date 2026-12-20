@@ -5,7 +5,7 @@
 
 import { type Parsed, type RawInput, fail, joined, lines, parseAmount, parseInstallment, receivedKst, resolveMonthDay, validTime } from "./common.ts";
 
-const HEAD = /^(?:.*?님,\s*)?현대\s*(\S*?)\s*(승인취소|승인|취소)\s+([\d,]+)원\s*([^,]*),\s*(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/;
+const HEAD = /^(?:.*?님,\s*)?현대\s*(\S*?)\s*(승인취소|승인|취소)\s+([\d,]+)원\s*([^,]*),\s*(\d{2})\/(\d{2})\s+(\d{1,2}):(\d{2})$/;
 
 export function parseHyundaiPush(input: RawInput): Parsed {
   const ls = lines(joined(input));

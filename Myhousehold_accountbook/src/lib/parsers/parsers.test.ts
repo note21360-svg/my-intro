@@ -74,6 +74,18 @@ test("현대카드 앱 알림 (실기기 원문: MacroDroid {not_text_big}, 줄 
   });
 });
 
+test("현대카드 앱 알림: 오전 시각은 한 자리로 온다 (실기기 2026-12-20 '12/20 9:53')", () => {
+  const r = parseNotification("hyundai_push", {
+    title: "현대카드",
+    body: "홍길동 님, 현대 모빌리티 승인 800원 일시불, 12/20 9:53 \n가나다베이커리 \n누적100,000원",
+    receivedAt: at("2026-12-20T09:53:43"),
+  });
+  assert.deepEqual(r, {
+    kind: "card", issuer: "hyundai", action: "approve", amount: 800, date: "2026-12-20", time: "09:53",
+    merchant: "가나다베이커리", installmentMonths: null, cardName: "모빌리티",
+  });
+});
+
 test("현대카드 앱 알림 취소 ('승인취소'), 할부 개월", () => {
   const r = parseNotification("hyundai_push", {
     title: "현대카드",
