@@ -10,7 +10,7 @@ import { addMonths, daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type Y
 import { formatWon } from "@/lib/money";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
-import { TX_SELECT, countsAsExpense, type TxRow } from "@/lib/transactions";
+import { TX_SELECT, countsAsExpense, spentAmount, type TxRow } from "@/lib/transactions";
 
 const WEEKDAY = ["", "월", "화", "수", "목", "금", "토", "일"];
 const nav =
@@ -49,7 +49,7 @@ async function TxList({ searchParams }: { searchParams: Promise<Record<string, s
       groups.push(g);
     }
     g.items.push(t);
-    if (countsAsExpense(t)) g.spent += t.amount;
+    if (countsAsExpense(t)) g.spent += spentAmount(t);
   }
   const monthSpent = groups.reduce((s, g) => s + g.spent, 0);
   const { year, month: mm } = parseYmd(from);

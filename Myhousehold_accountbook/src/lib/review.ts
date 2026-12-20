@@ -12,8 +12,16 @@ export const EXCLUDE_REASONS = [
 ] as const;
 export type ExcludeReason = (typeof EXCLUDE_REASONS)[number]["value"];
 
+/** 입금에만 쓰는 사유 (PRD 8.4) */
+const DEPOSIT_REASON_LABEL: Record<string, string> = {
+  not_income: "수입 아님",
+  refund: "환불",
+  settlement: "정산",
+  interest: "이자",
+};
+
 export function excludeReasonLabel(reason: string | null): string {
-  if (reason === "not_income") return "수입 아님";
+  if (reason && DEPOSIT_REASON_LABEL[reason]) return DEPOSIT_REASON_LABEL[reason];
   return EXCLUDE_REASONS.find((r) => r.value === reason)?.label ?? "기타";
 }
 
@@ -87,4 +95,61 @@ export function parseTxReview(get: (k: string) => unknown): { ok: true; value: T
       memo,
     },
   };
+}
+
+// ── 입금 정리 (PRD 8.4): 급여 / 환불 / 정산 / 이자 / 기타(무시·수입 기록) ──
+
+export const DEPOSIT_ACTIONS = ["salary", "refund", "settlement", "interest", "other_ignore", "other_income"] as const;
+export type DepositAction = (typeof DEPOSIT_ACTIONS)[number];
+
+export type DepositReview = {
+  id: string;
+  action: DepositAction;
+  linkId: string | null; // 환불·정산이 줄일 지출
+  prevMonth: boolean; // 급여만
+  detail: string | null;
+  memo: string | null;
+};
+
+export type DepositError = "item" | "link" | "detail" | "memo";
+export const DEPOSIT_ERRORS: Record<DepositError, string> = {
+  item: REVIEW_ERRORS.item,
+  link: "줄일 지출을 골라 주세요.",
+  detail: REVIEW_ERRORS.detail,
+  memo: REVIEW_ERRORS.memo,
+};
+
+export function parseDepositReview(
+  get: (k: string) => unknown,
+): { ok: true; value: DepositReview } | { ok: false; error: DepositError } {
+  const id = get("id");
+  const action = get("action");
+  if (typeof id !== "string" || !UUID.test(id) || !DEPOSIT_ACTIONS.includes(action as DepositAction)) {
+    return { ok: false, error: "item" };
+  }
+  const a = action as DepositAction;
+  let linkId: string | null = null;
+  if (a === "refund" || a === "settlement") {
+    const l = get("link_id");
+    if (typeof l !== "string" || !UUID.test(l)) return { ok: false, error: "link" };
+    linkId = l;
+  }
+  const detail = text(get("detail"), DETAIL_MAX);
+  if (detail === false) return { ok: false, error: "detail" };
+  const memo = text(get("memo"), MEMO_MAX);
+  if (memo === false) return { ok: false, error: "memo" };
+  return {
+    ok: true,
+    value: { id, action: a, linkId, prevMonth: a === "salary" && get("prev_month") === "on", detail, memo },
+  };
+}
+
+/** 환불·정산으로 고를 수 있는 지출: 입금일 이전 90일 안, 남은 금액이 입금액 이상 */
+export const LINK_LOOKBACK_DAYS = 90;
+export function canLink(
+  e: { date: string; amount: number; refunded: number },
+  deposit: { date: string; amount: number },
+  fromDate: string,
+): boolean {
+  return e.date <= deposit.date && e.date >= fromDate && e.amount - e.refunded >= deposit.amount;
 }

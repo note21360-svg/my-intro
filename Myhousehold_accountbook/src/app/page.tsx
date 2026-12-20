@@ -17,6 +17,7 @@ type RecentRow = {
   exclude_reason: string | null;
   status: string;
   amount: number;
+  refunded_amount: number;
   tx_date: string;
   source: "auto" | "manual";
   payment_method: string | null;
@@ -46,6 +47,7 @@ function RecentBody({ t }: { t: RecentRow }) {
           {t.tx_date.slice(5).replace("-", "/")}
           {t.counterparty ? ` · ${t.counterparty}` : ""}
           {t.payment_method ? ` · ${t.payment_method}` : ""}
+          {t.refunded_amount > 0 ? ` · 환불·정산 −${formatWon(t.refunded_amount)}` : ""}
           {t.detail ? ` · ${t.detail}` : ""}
         </p>
       </div>
@@ -53,7 +55,7 @@ function RecentBody({ t }: { t: RecentRow }) {
         className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" || t.status === "cancelled" ? "text-gray-400" : ""}`}
       >
         {t.kind === "income" ? "+" : ""}
-        {formatWon(t.amount)}
+        {formatWon(t.amount - (t.refunded_amount ?? 0))}
       </p>
     </>
   );
@@ -64,7 +66,7 @@ async function RecentList() {
   const { data } = await supabase
     .from("transactions")
     .select(
-      "id, kind, exclude_reason, status, amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
+      "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name))",
     )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })

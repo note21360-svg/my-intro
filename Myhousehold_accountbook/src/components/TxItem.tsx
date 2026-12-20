@@ -11,6 +11,7 @@ export type DayTx = {
   excludeReason: string | null;
   status: string;
   amount: number;
+  refunded: number; // 환불·정산으로 줄어든 금액
   paymentMethod: string | null;
   counterparty: string | null;
   time: string | null; // "HH:MM"
@@ -41,6 +42,7 @@ export function toDayTx(t: TxRow): DayTx {
     excludeReason: t.exclude_reason,
     status: t.status,
     amount: t.amount,
+    refunded: t.refunded_amount ?? 0,
     paymentMethod: t.payment_method,
     counterparty: t.counterparty,
     time: t.tx_time ? t.tx_time.slice(0, 5) : null,
@@ -71,7 +73,15 @@ export function TxItem({ t }: { t: DayTx }) {
             {cancelled && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
           </p>
           <p className="mt-0.5 truncate text-xs text-gray-400">
-            {[t.time, t.counterparty, t.paymentMethod, t.kind === "income" && t.prevMonth ? "전달 수입" : null, t.detail, t.memo]
+            {[
+              t.time,
+              t.counterparty,
+              t.paymentMethod,
+              t.kind === "income" && t.prevMonth ? "전달 수입" : null,
+              t.refunded > 0 ? `환불·정산 −${formatWon(t.refunded)}` : null,
+              t.detail,
+              t.memo,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -80,7 +90,7 @@ export function TxItem({ t }: { t: DayTx }) {
           className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" ? "text-gray-400" : ""}`}
         >
           {t.kind === "income" ? "+" : ""}
-          {formatWon(t.amount)}
+          {formatWon(t.refunded > 0 ? t.amount - t.refunded : t.amount)}
         </p>
         {editable && (
           <span className="shrink-0 text-gray-300" aria-hidden>

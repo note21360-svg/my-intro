@@ -3,7 +3,7 @@
 // 저녁 정리 저장. 금액·이름은 서버 로그에 남기지 않는다 (오류 코드만).
 
 import { revalidatePath } from "next/cache";
-import { REVIEW_ERRORS, parseTxReview } from "@/lib/review";
+import { DEPOSIT_ERRORS, REVIEW_ERRORS, parseDepositReview, parseTxReview } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 
 export type ReviewState = { error: string | null; doneId: string | null };
@@ -70,4 +70,37 @@ export async function ignoreNotification(_prev: ReviewState, fd: FormData): Prom
   revalidatePath("/review");
   revalidatePath("/");
   return { error: null, doneId: id };
+}
+
+/** 입금 정리: 급여 / 환불 / 정산 / 이자 / 기타(무시·수입 기록) (PRD 8.4) */
+export async function reviewDeposit(_prev: ReviewState, fd: FormData): Promise<ReviewState> {
+  const parsed = parseDepositReview((k) => fd.get(k));
+  if (!parsed.ok) return { error: DEPOSIT_ERRORS[parsed.error], doneId: null };
+  const v = parsed.value;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_deposit", {
+    p_id: v.id,
+    p_action: v.action,
+    p_link: v.linkId,
+    p_prev_month: v.prevMonth,
+    p_detail: v.detail,
+    p_memo: v.memo,
+  });
+  if (error) {
+    console.error("입금 정리 실패", error.code ?? "unknown");
+    return {
+      error:
+        error.code === "22003"
+          ? "고른 지출의 남은 금액보다 입금이 커요. 다른 지출을 골라 주세요."
+          : error.code === "22023"
+            ? "이미 정리됐거나 고를 수 없는 지출이에요. 새로고침해 주세요."
+            : error.code === "23514"
+              ? "분류를 찾지 못했어요. 분류 설정을 확인해 주세요."
+              : "저장하지 못했어요. 잠시 후 다시 해 주세요.",
+      doneId: null,
+    };
+  }
+  revalidatePath("/review");
+  revalidatePath("/");
+  return { error: null, doneId: v.id };
 }

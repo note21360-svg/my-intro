@@ -8,8 +8,9 @@ import type { PickGroup } from "@/app/entry/EntryForm";
 import { shouldAskPrevMonth } from "@/lib/budget";
 import { DETAIL_MAX, MEMO_MAX } from "@/lib/entry";
 import { formatWon } from "@/lib/money";
-import { EXCLUDE_REASONS } from "@/lib/review";
-import { ignoreNotification, reviewTx, type ReviewState } from "./actions";
+import { addDays } from "@/lib/kst";
+import { EXCLUDE_REASONS, LINK_LOOKBACK_DAYS, canLink } from "@/lib/review";
+import { ignoreNotification, reviewDeposit, reviewTx, type ReviewState } from "./actions";
 
 export type ReviewTx = {
   id: string;
@@ -181,54 +182,190 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
   );
 }
 
-/** 입금: 수입(급여) / 수입 아님 */
-function IncomePanel({ t }: { t: ReviewTx }) {
-  const [state, action, pending] = useActionState(reviewTx, START);
+export type LinkCandidate = {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string | null;
+  name: string; // 가맹점·세부사항·분류 중 있는 것
+  category: string | null;
+  amount: number;
+  refunded: number;
+};
+
+type DepositType = "salary" | "refund" | "settlement" | "interest" | "other";
+const DEPOSIT_TYPES: { value: DepositType; label: string }[] = [
+  { value: "salary", label: "급여" },
+  { value: "refund", label: "환불" },
+  { value: "settlement", label: "정산" },
+  { value: "interest", label: "이자" },
+  { value: "other", label: "기타" },
+];
+
+const primaryBtn =
+  "h-12 w-full rounded-2xl bg-gray-900 text-base font-bold text-white active:bg-gray-700 disabled:opacity-40";
+const secondaryBtn =
+  "h-12 w-full rounded-2xl border border-gray-300 text-base font-medium text-gray-700 active:bg-gray-50 disabled:opacity-50";
+
+/** 환불·정산: 줄일 지출 고르기 (입금일 이전 90일, 남은 금액 ≥ 입금액) */
+function LinkPicker({
+  t,
+  links,
+  linkId,
+  setLinkId,
+}: {
+  t: ReviewTx;
+  links: LinkCandidate[];
+  linkId: string | null;
+  setLinkId: (id: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const from = addDays(t.date, -LINK_LOOKBACK_DAYS);
+  const ok = links.filter((e) => canLink(e, t, from));
+  const shown = ok.filter((e) => !q.trim() || `${e.name} ${e.category ?? ""}`.includes(q.trim()));
+  if (ok.length === 0) {
+    return (
+      <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        줄일 수 있는 지출이 없어요 (입금일 전 {LINK_LOOKBACK_DAYS}일 안, 남은 금액이 {formatWon(t.amount)} 이상). &lsquo;기타&rsquo;로 처리해
+        주세요.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="가맹점·분류로 찾기" className={input} />
+      <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-xl border border-gray-200">
+        {shown.map((e) => {
+          const left = e.amount - e.refunded;
+          return (
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => setLinkId(e.id)}
+                aria-pressed={linkId === e.id}
+                className={`flex min-h-12 w-full items-center gap-2 px-3 py-2 text-left ${linkId === e.id ? "bg-gray-900 text-white" : "active:bg-gray-50"}`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{e.name}</span>
+                  <span className={`block truncate text-xs ${linkId === e.id ? "text-gray-300" : "text-gray-400"}`}>
+                    {[`${md(e.date)}${e.time ? ` ${e.time}` : ""}`, e.category, e.refunded > 0 ? `이미 −${formatWon(e.refunded)}` : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">
+                  {formatWon(left)} → {formatWon(left - t.amount)}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        {shown.length === 0 && <li className="p-3 text-sm text-gray-500">찾는 지출이 없어요.</li>}
+      </ul>
+    </div>
+  );
+}
+
+/** 입금: 급여 / 환불 / 정산 / 이자 / 기타 (PRD 8.4). 보낸 사람 규칙은 여기서 만들지 않는다. */
+function IncomePanel({ t, links }: { t: ReviewTx; links: LinkCandidate[] }) {
+  const [state, action, pending] = useActionState(reviewDeposit, START);
+  const [type, setType] = useState<DepositType | null>(null);
   const [prev, setPrev] = useState(false);
+  const [linkId, setLinkId] = useState<string | null>(null);
   return (
     <form action={action} className="space-y-3 border-t border-gray-100 p-3">
       <input type="hidden" name="id" value={t.id} />
-      {shouldAskPrevMonth(t.date) && (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">1~5일에 들어온 입금이에요. 급여라면 전달 수입인가요?</p>
-      )}
-      <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-gray-200 px-3">
-        <span className="text-sm">급여일 때: 전달 수입으로 처리</span>
-        <input
-          type="checkbox"
-          name="prev_month"
-          checked={prev}
-          onChange={(e) => setPrev(e.target.checked)}
-          className="h-6 w-6 accent-gray-900"
-        />
-      </label>
-      <TextInputs />
-      <Remember name={t.counterparty} />
-      <ErrorText state={state} />
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="submit"
-          name="action"
-          value="not_income"
-          disabled={pending}
-          className="h-12 rounded-2xl border border-gray-300 text-base font-medium text-gray-700 active:bg-gray-50 disabled:opacity-50"
-        >
-          수입 아님
-        </button>
-        <button
-          type="submit"
-          name="action"
-          value="income"
-          disabled={pending}
-          className="h-12 rounded-2xl bg-blue-700 text-base font-bold text-white active:bg-blue-800 disabled:opacity-50"
-        >
-          수입(급여)
-        </button>
+      <div className="grid grid-cols-5 gap-1 rounded-2xl bg-gray-100 p-1">
+        {DEPOSIT_TYPES.map((d) => (
+          <button
+            key={d.value}
+            type="button"
+            onClick={() => {
+              setType(d.value);
+              setLinkId(null);
+            }}
+            className={`h-10 rounded-xl text-sm font-medium ${type === d.value ? "bg-white shadow-sm" : "text-gray-500"}`}
+          >
+            {d.label}
+          </button>
+        ))}
       </div>
+
+      {type === null && <p className="text-sm text-gray-500">어떤 입금인지 골라 주세요.</p>}
+
+      {type === "salary" && (
+        <>
+          {shouldAskPrevMonth(t.date) && (
+            <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">1~5일에 들어온 입금이에요. 전달 급여인가요?</p>
+          )}
+          <label className="flex min-h-11 items-center justify-between gap-3 rounded-xl border border-gray-200 px-3">
+            <span className="text-sm">전달 수입으로 처리</span>
+            <input
+              type="checkbox"
+              name="prev_month"
+              checked={prev}
+              onChange={(e) => setPrev(e.target.checked)}
+              className="h-6 w-6 accent-gray-900"
+            />
+          </label>
+        </>
+      )}
+
+      {(type === "refund" || type === "settlement") && (
+        <>
+          <p className="text-xs text-gray-500">고른 지출이 원래 날짜에서 입금액만큼 줄어요.</p>
+          <LinkPicker t={t} links={links} linkId={linkId} setLinkId={setLinkId} />
+          <input type="hidden" name="link_id" value={linkId ?? ""} />
+        </>
+      )}
+
+      {type === "interest" && <p className="text-sm text-gray-600">이자는 수입·지출에 넣지 않고 기록만 남겨요.</p>}
+      {type === "other" && (
+        <p className="text-sm text-gray-600">
+          무시하면 기록만 남아요. 수입으로 기록하면 수입에는 보이지만 예산 계산(급여 기준)에는 넣지 않아요.
+        </p>
+      )}
+
+      {type !== null && <TextInputs />}
+      <ErrorText state={state} />
+
+      {type === "salary" && (
+        <button type="submit" name="action" value="salary" disabled={pending} className={primaryBtn}>
+          {pending ? "저장 중…" : "급여로 확정"}
+        </button>
+      )}
+      {(type === "refund" || type === "settlement") && (
+        <button type="submit" name="action" value={type} disabled={pending || !linkId} className={primaryBtn}>
+          {pending ? "저장 중…" : `${type === "refund" ? "환불" : "정산"}으로 지출 줄이기`}
+        </button>
+      )}
+      {type === "interest" && (
+        <button type="submit" name="action" value="interest" disabled={pending} className={primaryBtn}>
+          {pending ? "저장 중…" : "이자로 저장 (무시)"}
+        </button>
+      )}
+      {type === "other" && (
+        <div className="grid grid-cols-2 gap-2">
+          <button type="submit" name="action" value="other_ignore" disabled={pending} className={secondaryBtn}>
+            무시
+          </button>
+          <button type="submit" name="action" value="other_income" disabled={pending} className={primaryBtn}>
+            수입으로 기록
+          </button>
+        </div>
+      )}
     </form>
   );
 }
 
-export function TxReviewList({ items, groups }: { items: ReviewTx[]; groups: PickGroup[] }) {
+export function TxReviewList({
+  items,
+  groups,
+  links = [],
+}: {
+  items: ReviewTx[];
+  groups: PickGroup[];
+  links?: LinkCandidate[];
+}) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200">
@@ -245,7 +382,7 @@ export function TxReviewList({ items, groups }: { items: ReviewTx[]; groups: Pic
               {open === t.id ? "▴" : "▾"}
             </span>
           </button>
-          {open === t.id && (t.kind === "income" ? <IncomePanel t={t} /> : <ExpensePanel t={t} groups={groups} />)}
+          {open === t.id && (t.kind === "income" ? <IncomePanel t={t} links={links} /> : <ExpensePanel t={t} groups={groups} />)}
         </li>
       ))}
     </ul>
