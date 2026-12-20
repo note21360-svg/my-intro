@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomeForBudget } from "./budget.ts";
-import { computeDashboard, dashboardRange, type ExpenseForDashboard } from "./dashboard.ts";
+import { computeDashboard, dashboardRange, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
 import { formatWon } from "./money.ts";
 
 const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
@@ -74,4 +74,35 @@ test("대분류별: 큰 순, 같으면 분류 순서, 미분류는 뒤", () => {
     SAVING,
   );
   assert.deepEqual(d.byGroup.map((g) => g.name), ["식비", "고정비", "교통비", "미분류"]);
+});
+
+test("신호등: 기준 이하 초록, 초과 빨강, 기준 0원이면 없음", () => {
+  assert.equal(signalOf(38_500, 82_258.06), "green");
+  assert.equal(signalOf(82_258, 82_258.06), "green");
+  assert.equal(signalOf(100_000, 100_000), "green"); // 딱 같으면 초록
+  assert.equal(signalOf(100_001, 100_000), "red");
+  assert.equal(signalOf(0, 0), null);
+  assert.equal(signalOf(5_000, 0), null);
+});
+
+test("오늘 카드: 오늘 지출만 더하고, 오늘 예산은 하루 예산 (밤 23시대 결제도 그날)", () => {
+  // 1월 예산 300만 → 하루 96,774.19원
+  const d = computeDashboard(
+    "2027-01-31",
+    [inc(4_500_000, "2026-12-24")],
+    [exp(50_000, "2027-01-31"), exp(60_000, "2027-01-31"), exp(9_000, "2027-01-30"), exp(7_000, "2027-02-01")],
+    SAVING,
+  );
+  assert.equal(d.today.spent, 110_000);
+  assert.equal(formatWon(d.today.budget), "96,774원");
+  assert.equal(d.signals.today, "red");
+  assert.equal(d.signals.week, "green"); // 1/25~1/31 주 예산 677,419원
+  assert.equal(d.signals.month, "green"); // 월말: 적정 사용액 = 월 예산
+});
+
+test("이번 달 신호등: 오늘까지 적정 사용액과 비교, 예산 0원이면 없음", () => {
+  const over = computeDashboard("2027-01-02", [inc(4_500_000, "2026-12-24")], [exp(200_000, "2027-01-01")], SAVING);
+  assert.equal(over.signals.month, "red"); // 적정 193,548원 초과
+  const none = computeDashboard("2027-01-10", [inc(1_200_000, "2026-12-10")], [exp(10_000, "2027-01-02")], SAVING);
+  assert.deepEqual(none.signals, { today: null, week: null, month: null });
 });

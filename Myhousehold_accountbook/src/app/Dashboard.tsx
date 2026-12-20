@@ -1,7 +1,7 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
 import Link from "next/link";
-import { computeDashboard, dashboardRange, type Dashboard } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, type Dashboard, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
@@ -10,7 +10,7 @@ import { TX_SELECT, toExpenses, toIncomes, type TxRow } from "@/lib/transactions
 const WEEKDAY = ["", "월", "화", "수", "목", "금", "토", "일"];
 const md = (d: YMD) => {
   const { month, day } = parseYmd(d);
-  return `${month}/${day}(${WEEKDAY[isoWeekday(d)]})`;
+  return `${month}/${day}`;
 };
 
 /** 막대. value/max 비율, marker는 적정선(0~1) */
@@ -84,6 +84,18 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
+/** 신호등 동그라미 (이모티콘은 폰마다 모양이 달라 색 동그라미로 그린다) */
+function SignalDot({ signal }: { signal: Signal }) {
+  if (!signal) return null;
+  return (
+    <span
+      role="img"
+      aria-label={signal === "green" ? "예산 안" : "예산 초과"}
+      className={`inline-block h-6 w-6 shrink-0 rounded-full shadow-[inset_0_-2px_0_rgba(0,0,0,0.15)] ${signal === "green" ? "bg-green-500" : "bg-red-500"}`}
+    />
+  );
+}
+
 /** 화면 그리기만 한다(미리보기·테스트에서 가짜 숫자로도 쓸 수 있게). */
 export function DashboardView({
   d,
@@ -98,22 +110,73 @@ export function DashboardView({
   // 예산이 0원이면 빨간색이나 비교 문구를 띄우지 않는다 (PRD 8.5: 경고 없음).
   const hasBudget = d.monthBudget > 0;
   const overPace = hasBudget && d.monthSpent > d.expectedToDate;
-  const hasWeekBudget = d.week.budget > 0;
   const maxGroup = Math.max(1, ...d.byGroup.map((g) => g.amount));
+  const todayLeft = d.today.budget - d.today.spent;
 
   return (
     <div className="space-y-4">
+      {/* 오늘 */}
+      <section className="rounded-2xl border border-gray-200 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold">
+            {m}월 {day}일 ({WEEKDAY[isoWeekday(today)]})
+          </h2>
+          <SignalDot signal={d.signals.today} />
+        </div>
+        <div className="mt-3 flex items-end justify-between gap-3">
+          <div>
+            <p className="text-sm text-gray-500">오늘 지출</p>
+            <p className={`text-3xl font-bold tabular-nums ${d.signals.today === "red" ? "text-red-600" : ""}`}>
+              {formatWon(d.today.spent)}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-sm text-gray-500">오늘 예산</p>
+            <p className="text-lg font-bold tabular-nums">{formatWon(d.today.budget)}</p>
+          </div>
+        </div>
+        {d.signals.today && (
+          <p className="mt-2.5 text-sm text-gray-500">
+            {d.signals.today === "green" ? (
+              <>
+                오늘 <b className="text-green-700">{formatWon(Math.floor(todayLeft))}</b> 더 쓸 수 있어요
+              </>
+            ) : (
+              <>
+                오늘 예산보다 <b className="text-red-600">{formatWon(Math.ceil(-todayLeft))}</b> 더 썼어요
+              </>
+            )}
+          </p>
+        )}
+      </section>
+
+      {/* 이번 주 */}
+      <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-bold">
+            이번 주 ({md(d.week.start)} ~ {md(d.week.end)})
+          </h2>
+          <SignalDot signal={d.signals.week} />
+        </div>
+        <Bar ratio={d.week.budget > 0 ? d.week.spent / d.week.budget : 0} tone={d.signals.week === "red" ? "red" : "gray"} />
+        <dl className="space-y-2">
+          <Row label="주 지출 / 주 예산" value={`${formatWon(d.week.spent)} / ${formatWon(d.week.budget)}`} />
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-sm text-gray-500">잔액</dt>
+            <dd className={`text-base font-bold tabular-nums ${d.signals.week === "red" ? "text-red-600" : ""}`}>{formatWon(d.week.left)}</dd>
+          </div>
+        </dl>
+      </section>
+
       {/* 이번 달 */}
       <section className="space-y-4 rounded-2xl border border-gray-200 p-4">
-        <div className="flex items-baseline justify-between">
+        <div className="flex items-center justify-between">
           <h2 className="text-base font-bold">{m}월</h2>
-          <p className="text-xs text-gray-400">
-            오늘 {m}/{day}({WEEKDAY[isoWeekday(today)]})
-          </p>
+          <SignalDot signal={d.signals.month} />
         </div>
 
         <div>
-          <p className="text-sm text-gray-500">잔액 (예산 − 지출)</p>
+          <p className="text-sm text-gray-500">월 잔액</p>
           <p className={`text-3xl font-bold tabular-nums ${hasBudget && d.balance < 0 ? "text-red-600" : ""}`}>{formatWon(d.balance)}</p>
         </div>
 
@@ -128,9 +191,7 @@ export function DashboardView({
         </div>
 
         <dl className="space-y-2 border-t border-gray-100 pt-3">
-          <Row label="전달 수입 (급여)" value={formatWon(d.prevMonthIncome)} />
-          <Row label="이번 달 예산" value={formatWon(d.monthBudget)} strong />
-          <Row label="이번 달 지출" value={formatWon(d.monthSpent)} strong />
+          <Row label="월 지출 / 월 예산" value={`${formatWon(d.monthSpent)} / ${formatWon(d.monthBudget)}`} strong />
           <div className="flex items-baseline justify-between gap-3">
             <dt className="text-sm text-gray-500">오늘까지 적정 사용액</dt>
             <dd className="text-sm font-medium tabular-nums">
@@ -141,25 +202,6 @@ export function DashboardView({
                 </span>
               )}
             </dd>
-          </div>
-        </dl>
-
-      </section>
-
-      {/* 이번 주 */}
-      <section className="space-y-3 rounded-2xl border border-gray-200 p-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-base font-bold">이번 주</h2>
-          <p className="text-xs text-gray-400">
-            {md(d.week.start)} ~ {md(d.week.end)}
-          </p>
-        </div>
-        <Bar ratio={d.week.budget > 0 ? d.week.spent / d.week.budget : 0} tone={hasWeekBudget && d.week.left < 0 ? "red" : "gray"} />
-        <dl className="space-y-2">
-          <Row label="주 지출 / 주 예산" value={`${formatWon(d.week.spent)} / ${formatWon(d.week.budget)}`} />
-          <div className="flex items-baseline justify-between gap-3">
-            <dt className="text-sm text-gray-500">남은 금액</dt>
-            <dd className={`text-base font-bold tabular-nums ${hasWeekBudget && d.week.left < 0 ? "text-red-600" : ""}`}>{formatWon(d.week.left)}</dd>
           </div>
         </dl>
       </section>
