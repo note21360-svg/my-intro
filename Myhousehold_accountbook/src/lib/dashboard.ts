@@ -107,3 +107,24 @@ export function computeDashboard(
       .map(([name, g]) => ({ name, amount: g.amount })),
   };
 }
+
+/** 도넛 차트 조각: 큰 순서 앞 N개는 각자 색, 나머지는 '그 외' 하나로 묶는다(색이 너무 많아지면 구분이 어려워서). */
+export type DonutSlice = { name: string; amount: number; colorIndex: number | null; start: number; share: number };
+export function donutSlices(byGroup: { name: string; amount: number }[], topN = 5): DonutSlice[] {
+  const total = byGroup.reduce((s, g) => s + g.amount, 0);
+  if (total <= 0) return [];
+  const parts: { name: string; amount: number; colorIndex: number | null }[] = byGroup
+    .slice(0, topN)
+    .map((g, i) => ({ ...g, colorIndex: i }));
+  const restAmount = byGroup.slice(topN).reduce((s, g) => s + g.amount, 0);
+  if (restAmount > 0) parts.push({ name: "그 외", amount: restAmount, colorIndex: null });
+  let start = 0;
+  return parts
+    .filter((p) => p.amount > 0)
+    .map((p) => {
+      const share = p.amount / total;
+      const slice = { ...p, start, share };
+      start += share;
+      return slice;
+    });
+}

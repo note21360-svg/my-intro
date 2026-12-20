@@ -149,3 +149,13 @@ export function elapsedDaysInMonth(month: YM, today: YMD): number {
   if (tm > month) return daysInMonth(month);
   return parseYmd(today).day;
 }
+
+const WEEKDAY_KO = ["", "월", "화", "수", "목", "금", "토", "일"];
+
+/** 목록 머리줄용 날짜 이름: 오늘 / 어제 / 12/18 (금) */
+export function relativeDayLabel(date: YMD, today: YMD): string {
+  if (date === today) return "오늘";
+  if (date === addDays(today, -1)) return "어제";
+  const { month, day } = parseYmd(date);
+  return `${month}/${day} (${WEEKDAY_KO[isoWeekday(date)]})`;
+}

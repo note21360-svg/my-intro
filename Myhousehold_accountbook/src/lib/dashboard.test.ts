@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomeForBudget } from "./budget.ts";
-import { computeDashboard, dashboardRange, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
+import { computeDashboard, dashboardRange, donutSlices, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
 import { formatWon } from "./money.ts";
 
 const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
@@ -105,4 +105,16 @@ test("이번 달 신호등: 오늘까지 적정 사용액과 비교, 예산 0원
   assert.equal(over.signals.month, "red"); // 적정 193,548원 초과
   const none = computeDashboard("2027-01-10", [inc(1_200_000, "2026-12-10")], [exp(10_000, "2027-01-02")], SAVING);
   assert.deepEqual(none.signals, { today: null, week: null, month: null });
+});
+
+test("도넛: 큰 순서 5개는 각자 색, 나머지는 '그 외' 회색 하나, 비율 합은 1", () => {
+  const g = [60, 50, 40, 30, 20, 10, 5].map((a, i) => ({ name: `분류${i}`, amount: a * 1000 }));
+  const s = donutSlices(g);
+  assert.deepEqual(s.map((x) => x.colorIndex), [0, 1, 2, 3, 4, null]);
+  assert.equal(s[5].name, "그 외");
+  assert.equal(s[5].amount, 15_000);
+  assert.ok(Math.abs(s.reduce((a, x) => a + x.share, 0) - 1) < 1e-9);
+  assert.ok(Math.abs(s[5].start + s[5].share - 1) < 1e-9);
+  assert.equal(donutSlices(g.slice(0, 3)).length, 3); // 5개 이하면 '그 외' 없음
+  assert.deepEqual(donutSlices([]), []);
 });

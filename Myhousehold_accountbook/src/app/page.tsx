@@ -6,6 +6,7 @@ import { signOut } from "@/app/actions";
 import { DashboardSection } from "./Dashboard";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
+import { relativeDayLabel, todayKst } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
 import { txLabel } from "@/lib/transactions";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
@@ -44,11 +45,14 @@ function RecentBody({ t }: { t: RecentRow }) {
           {t.status === "cancelled" && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
         </p>
         <p className="mt-0.5 truncate text-xs text-gray-400">
-          {t.tx_date.slice(5).replace("-", "/")}
-          {t.counterparty ? ` · ${t.counterparty}` : ""}
-          {t.payment_method ? ` · ${t.payment_method}` : ""}
-          {t.refunded_amount > 0 ? ` · 환불·정산 −${formatWon(t.refunded_amount)}` : ""}
-          {t.detail ? ` · ${t.detail}` : ""}
+          {[
+            t.counterparty,
+            t.payment_method,
+            t.refunded_amount > 0 ? `환불·정산 −${formatWon(t.refunded_amount)}` : null,
+            t.detail,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
       </div>
       <p
@@ -61,7 +65,19 @@ function RecentBody({ t }: { t: RecentRow }) {
   );
 }
 
+/** 최신순 목록을 날짜별로 묶는다 (순서 유지) */
+function groupByDate(rows: RecentRow[]): { date: string; items: RecentRow[] }[] {
+  const out: { date: string; items: RecentRow[] }[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last.date === r.tx_date) last.items.push(r);
+    else out.push({ date: r.tx_date, items: [r] });
+  }
+  return out;
+}
+
 async function RecentList() {
+  const today = todayKst();
   const supabase = await createClient();
   const { data } = await supabase
     .from("transactions")
@@ -86,28 +102,35 @@ async function RecentList() {
           아직 입력한 거래가 없어요.
         </p>
       ) : (
-        <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200">
-          {data.map((t) => (
-            <li key={t.id}>
-              {t.source === "manual" ? (
-                <Link
-                  href={`/tx/${t.id}`}
-                  aria-label="수정·삭제"
-                  className="flex items-center gap-3 p-3 active:bg-gray-50"
-                >
-                  <RecentBody t={t} />
-                  <span aria-hidden className="shrink-0 text-gray-300">
-                    ›
-                  </span>
-                </Link>
-              ) : (
-                <div className="flex items-center gap-3 p-3">
-                  <RecentBody t={t} />
-                </div>
-              )}
-            </li>
+        <div className="space-y-3">
+          {groupByDate(data).map((g) => (
+            <div key={g.date}>
+              <p className="mb-1.5 px-1 text-xs font-bold text-gray-500">{relativeDayLabel(g.date, today)}</p>
+              <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200">
+                {g.items.map((t) => (
+                  <li key={t.id}>
+                    {t.source === "manual" ? (
+                      <Link
+                        href={`/tx/${t.id}`}
+                        aria-label="수정·삭제"
+                        className="flex items-center gap-3 p-3 active:bg-gray-50"
+                      >
+                        <RecentBody t={t} />
+                        <span aria-hidden className="shrink-0 text-gray-300">
+                          ›
+                        </span>
+                      </Link>
+                    ) : (
+                      <div className="flex items-center gap-3 p-3">
+                        <RecentBody t={t} />
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );

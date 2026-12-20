@@ -1,7 +1,7 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
 import Link from "next/link";
-import { computeDashboard, dashboardRange, type Dashboard, type Signal } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { formatWon } from "@/lib/money";
 import { createClient } from "@/lib/supabase/server";
@@ -84,6 +84,43 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
+/** 도넛 색: 큰 순서 5개만 각자 색(색약에도 구분되도록 검증된 순서), 나머지는 회색 '그 외' */
+const DONUT_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"];
+const DONUT_OTHER = "#9ca3af";
+
+function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
+  const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
+  return (
+    <div className="mt-3 flex justify-center">
+      <svg viewBox="0 0 160 160" className="h-48 w-48" role="img" aria-label={`${label} ${formatWon(total)}`}>
+        {slices.map((s) => (
+          <circle
+            key={s.name}
+            r={60}
+            cx={80}
+            cy={80}
+            fill="none"
+            stroke={s.colorIndex === null ? DONUT_OTHER : DONUT_COLORS[s.colorIndex]}
+            strokeWidth={22}
+            pathLength={100}
+            strokeDasharray={`${Math.max(s.share * 100 - gap, 0.2)} 100`}
+            strokeDashoffset={-s.start * 100}
+            transform="rotate(-90 80 80)"
+          >
+            <title>{`${s.name} ${formatWon(s.amount)} · ${Math.round(s.share * 100)}%`}</title>
+          </circle>
+        ))}
+        <text x={80} y={74} textAnchor="middle" fontSize={11} fill="#6b7280">
+          {label}
+        </text>
+        <text x={80} y={94} textAnchor="middle" fontSize={14} fontWeight={700} fill="#111827">
+          {formatWon(total)}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
 /** 신호등 동그라미 (이모티콘은 폰마다 모양이 달라 색 동그라미로 그린다) */
 function SignalDot({ signal }: { signal: Signal }) {
   if (!signal) return null;
@@ -110,7 +147,6 @@ export function DashboardView({
   // 예산이 0원이면 빨간색이나 비교 문구를 띄우지 않는다 (PRD 8.5: 경고 없음).
   const hasBudget = d.monthBudget > 0;
   const overPace = hasBudget && d.monthSpent > d.expectedToDate;
-  const maxGroup = Math.max(1, ...d.byGroup.map((g) => g.amount));
   const todayLeft = d.today.budget - d.today.spent;
 
   return (
@@ -206,46 +242,57 @@ export function DashboardView({
         </dl>
       </section>
 
-      {/* 정리 대기: 누르면 저녁 정리 화면 */}
-      <Link href="/review" className="block rounded-2xl border border-gray-200 p-4 active:bg-gray-50">
-        <div className="flex items-center justify-between">
+      {/* 정리 대기: 누르면 저녁 정리 화면. 남은 건은 주황으로, 모두 0건이면 한 줄로 */}
+      {waiting.every((w) => w.count === 0) ? (
+        <Link href="/review" className="flex items-center justify-between rounded-2xl border border-gray-200 p-4 active:bg-gray-50">
           <h2 className="text-base font-bold">정리 대기</h2>
-          <span className="text-sm font-medium text-gray-700">오늘 정리 ›</span>
-        </div>
-        <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
-          {waiting.map((w) => (
-            <li key={w.label} className="rounded-xl bg-gray-50 py-2">
-              <p className="text-xl font-bold tabular-nums">{w.count}</p>
-              <p className="text-xs text-gray-500">{w.label}</p>
-            </li>
-          ))}
-        </ul>
-      </Link>
-
-      {/* 대분류별 지출 */}
-      <section className="rounded-2xl border border-gray-200 p-4">
-        <h2 className="text-base font-bold">{m}월 대분류별 지출</h2>
-        {d.byGroup.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-500">이번 달 지출이 아직 없어요.</p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {d.byGroup.map((g) => (
-              <li key={g.name} className="space-y-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-medium">{g.name}</span>
-                  <span className="text-sm tabular-nums">
-                    {formatWon(g.amount)}
-                    <span className="ml-1 text-xs text-gray-400">
-                      {d.monthSpent > 0 ? `${Math.round((g.amount / d.monthSpent) * 100)}%` : ""}
-                    </span>
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
-                  <div className="h-full rounded-full bg-gray-500" style={{ width: `${(g.amount / maxGroup) * 100}%` }} />
-                </div>
+          <span className="text-sm font-bold text-green-700">✓ 오늘 정리 끝</span>
+        </Link>
+      ) : (
+        <Link href="/review" className="block rounded-2xl border border-gray-200 p-4 active:bg-gray-50">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold">정리 대기</h2>
+            <span className="text-sm font-medium text-gray-700">오늘 정리 ›</span>
+          </div>
+          <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
+            {waiting.map((w) => (
+              <li
+                key={w.label}
+                className={`rounded-xl py-2 ${w.count > 0 ? "bg-orange-50 ring-1 ring-orange-300" : "bg-gray-50"}`}
+              >
+                <p className={`text-xl font-bold tabular-nums ${w.count > 0 ? "text-orange-700" : "text-gray-300"}`}>{w.count}</p>
+                <p className="text-xs text-gray-500">{w.label}</p>
               </li>
             ))}
           </ul>
+        </Link>
+      )}
+
+      {/* 대분류별 지출: 도넛 + 금액·비율 목록 */}
+      <section className="rounded-2xl border border-gray-200 p-4">
+        <h2 className="text-base font-bold">{m}월 대분류별 지출</h2>
+        {d.byGroup.length === 0 || d.monthSpent <= 0 ? (
+          <p className="mt-2 text-sm text-gray-500">이번 달 지출이 아직 없어요.</p>
+        ) : (
+          <>
+            <Donut slices={donutSlices(d.byGroup)} label={`${m}월 지출`} total={d.monthSpent} />
+            <ul className="mt-2">
+              {d.byGroup.map((g, i) => (
+                <li key={g.name} className="flex items-center gap-2 border-t border-gray-100 py-1.5 text-sm">
+                  <span
+                    aria-hidden
+                    className="h-3 w-3 shrink-0 rounded"
+                    style={{ background: i < DONUT_COLORS.length ? DONUT_COLORS[i] : DONUT_OTHER }}
+                  />
+                  <span className="flex-1 truncate">{g.name}</span>
+                  <span className="font-semibold tabular-nums">{formatWon(g.amount)}</span>
+                  <span className="w-9 text-right text-xs text-gray-500 tabular-nums">
+                    {Math.round((g.amount / d.monthSpent) * 100)}%
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     </div>

@@ -13,6 +13,7 @@ import {
   toKstDate,
   weekDates,
   weekStart,
+  relativeDayLabel,
 } from "./kst.ts";
 import { formatWon } from "./money.ts";
 import {
@@ -144,4 +145,12 @@ test("급여가 아닌 입금은 수입으로 세지 않는다", () => {
     income(300_000, "2026-12-10", false, true, false), // 급여 아님
   ];
   assert.equal(monthlyBudget("2027-01", incomes), 3_000_000);
+});
+
+test("날짜 머리줄: 오늘 / 어제 / 달·해가 바뀌는 어제", () => {
+  assert.equal(relativeDayLabel("2026-12-20", "2026-12-20"), "오늘");
+  assert.equal(relativeDayLabel("2026-12-19", "2026-12-20"), "어제");
+  assert.equal(relativeDayLabel("2026-12-18", "2026-12-20"), "12/18 (금)");
+  assert.equal(relativeDayLabel("2026-12-31", "2027-01-01"), "어제");
+  assert.equal(relativeDayLabel("2027-01-31", "2027-02-01"), "어제");
 });
