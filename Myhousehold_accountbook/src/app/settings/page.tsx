@@ -1,4 +1,4 @@
-// 설정 화면. 우리집 정보, 월 저축액, 닉네임, 알림 수집 기기(토큰), 로그아웃.
+// 설정 화면. 우리집 정보, 월 저축액, 닉네임, 본인 이름, 정리 알림, 자동 분류 규칙, 알림 수집 기기(토큰), 로그아웃.
 
 import { headers } from "next/headers";
 import { Suspense } from "react";
@@ -10,12 +10,16 @@ import { formatWon } from "@/lib/money";
 import { NICKNAME_MAX, SELF_NAME_MAX } from "@/lib/nickname";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { hourOf } from "@/lib/reminder";
+import { vapidPublicKey } from "@/lib/webPush";
 import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
+import { ReminderSettings } from "./ReminderSettings";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
   nickname: { text: `닉네임은 1~${NICKNAME_MAX}자로 입력해 주세요.`, ok: false },
   self_name: { text: `본인 이름은 ${SELF_NAME_MAX}자까지 입력해 주세요.`, ok: false },
+  reminder: { text: "알림 시각을 다시 골라 주세요.", ok: false },
   save: { text: "저장하지 못했어요. 잠시 후 다시 해 주세요.", ok: false },
 };
 
@@ -75,18 +79,21 @@ async function NicknameForm() {
   if (!userId) return <p className="text-sm text-red-700">다시 로그인해 주세요.</p>;
   const { data } = await supabase
     .from("members")
-    .select("id, email, display_name, self_name, is_income_counted, households(name, monthly_saving)")
+    .select("id, email, display_name, self_name, notify_time, notify_enabled, is_income_counted, households(name, monthly_saving)")
     .eq("user_id", userId)
     .maybeSingle<{
       id: string;
       email: string;
       display_name: string | null;
       self_name: string | null;
+      notify_time: string;
+      notify_enabled: boolean;
       is_income_counted: boolean;
       households: { name: string; monthly_saving: number } | null;
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
   const devices = await loadDevices(data.id);
+  const { count: pushCount } = await supabase.from("push_subscriptions").select("id", { count: "exact", head: true });
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "myhousehold-accountbook.vercel.app";
   const proto = h.get("x-forwarded-proto") ?? "https";
@@ -177,6 +184,13 @@ async function NicknameForm() {
           저장
         </button>
       </form>
+
+      <ReminderSettings
+        enabled={data.notify_enabled}
+        hour={hourOf(data.notify_time)}
+        deviceCount={pushCount ?? 0}
+        vapidKey={vapidPublicKey()}
+      />
 
       <Link
         href="/settings/rules"

@@ -43,6 +43,7 @@
    - `0010_auto_transactions.sql`: 받은 알림을 거래로 저장 (중복·취소·온누리 처리)
    - `0011_review.sql`: 저녁 정리 (분류 지정·지출 제외·수입 확정·수입 아님·무시)
    - `0012_rules.sql`: 자동 분류 규칙 (가맹점·받는 곳·보낸 사람) + 초기 받는 곳 규칙 (PRD 6.1)
+   - `0013_push.sql`: 정리 알림(웹 푸시) 구독, 매시 정각 예약 실행(pg_cron → `/api/cron/remind`). 예약 실행용 비밀값은 DB 안에서 만들어 Vault에만 둔다
 3. **구글 로그인**
    1. 구글 클라우드 콘솔에서 OAuth 동의 화면(대상: 외부)을 만들고, 테스트 사용자에 로그인할 구글 계정을 추가한다.
    2. OAuth 클라이언트(웹 애플리케이션)를 만든다. 승인된 리디렉션 URI에는 Supabase의 Google 설정 화면에 나오는 Callback URL(`https://<프로젝트>.supabase.co/auth/v1/callback`)을 넣는다.
@@ -65,14 +66,17 @@
 
 Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은 뒤 **Redeploy** 한다.
 
-두 값 모두 브라우저에 공개되는 값이다. 비밀 키는 쓰지 않는다.
+`VAPID_PRIVATE_KEY`만 비밀 값이다 (Sensitive로 넣는다). 나머지는 공개돼도 되는 값이다.
 
 | 이름 | 값 | 어디서 |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase 프로젝트 주소 | Supabase 상단 Connect 또는 Project Settings |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 공개 키 (`sb_publishable_…`, 예전 anon 키도 가능) | Project Settings → API Keys |
+| `VAPID_PUBLIC_KEY` | 웹 푸시 공개 키 | `npx web-push generate-vapid-keys` 로 만든 한 쌍 중 Public |
+| `VAPID_PRIVATE_KEY` | 웹 푸시 비밀 키 (Sensitive) | 같은 한 쌍 중 Private |
 
-나중에 추가될 것: 웹 푸시용 키 한 쌍, 정기 작업(Cron) 보호용 비밀값.
+- 키 한 쌍을 새로 만들면 모든 기기의 알림 구독이 무효가 된다. 각 기기에서 '이 기기에서 알림 받기'를 다시 누른다.
+- 정리 알림의 예약 실행은 Vercel Cron이 아니라 Supabase 예약 실행(pg_cron)이 맡는다. Vercel 무료 요금제 크론은 하루 1번뿐이라 구성원별 시각을 못 맞추기 때문이다. 그래서 Cron 보호용 환경변수는 없다.
 
 - 우리집 구성원이 아닌 구글 계정은 로그인해도 바로 로그아웃되고 '등록되지 않은 계정' 안내가 나온다.
 - 아내 계정은 4단계의 초대 기능으로 추가한다.
@@ -85,7 +89,7 @@ Vercel → 프로젝트 → Settings → Environment Variables에 넣고, 넣은
 4. 설정에서 **월 저축액**을 확인하고 필요하면 바꾼다 (기본 1,500,000원). 바꾸면 예산이 바로 다시 계산된다.
 5. 홈 → **+ 직접 입력** → **급여** 탭에서 **2026년 12월 급여를 입력**한다. 그래야 2027년 1월 예산이 계산된다.
 6. 설정 → **자동 분류 규칙**에서 초기 규칙(통신비·보험료·카드대금 등)을 확인한다. 정리 화면에서 "앞으로 항상 이렇게"를 켜 두면 규칙이 늘어난다.
-7. (3단계 마지막에 추가) 정리 알림 시각 (기본 22:00).
+7. 폰 크롬에서 설정 → **정리 알림** → **이 기기에서 알림 받기** → 알림 허용 → **테스트 알림**으로 알림이 오는지 본다. 알림 시각(정시, 기본 오후 10시)은 구성원마다 따로 정한다.
 
 ### 5. 폰 자동 수집 (MacroDroid)
 

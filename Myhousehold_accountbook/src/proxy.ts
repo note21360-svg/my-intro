@@ -5,7 +5,8 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
 // /api/ingest: 로그인 대신 기기 토큰으로 확인하는 알림 수집 주소
-const PUBLIC_PATHS = ["/login", "/auth", "/api/ingest"];
+// /api/cron: 예약 실행용 비밀값으로 확인하는 정리 알림 주소, /sw.js: 알림용 서비스 워커
+const PUBLIC_PATHS = ["/login", "/auth", "/api/ingest", "/api/cron", "/sw.js"];
 
 export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
