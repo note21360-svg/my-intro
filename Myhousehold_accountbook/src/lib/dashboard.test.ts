@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomeForBudget } from "./budget.ts";
-import { computeDashboard, dashboardRange, donutSlices, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
+import { computeDashboard, dashboardRange, donutLabels, donutSlices, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
 import { formatWon } from "./money.ts";
 
 const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
@@ -131,4 +131,24 @@ test("대분류별: 색 번호가 따라오고, 미분류는 색 없음(회색)"
     { name: "식비", amount: 30_000, colorIndex: 3 },
     { name: "미분류", amount: 10_000, colorIndex: null },
   ]);
+});
+
+test("도넛 바깥 글자: 작은 조각 생략, 같은 쪽 글자는 서로 겹치지 않음", () => {
+  const g = { cx: 170, cy: 130, outer: 83, gapY: 26, minShare: 0.06, top: 14, bottom: 250 };
+  const amounts = [412, 385, 156, 128, 97, 64, 44, 30].map((a) => a * 1000);
+  const s = donutSlices(amounts.map((a, i) => ({ name: `분류${i}`, amount: a, colorIndex: i })));
+  const labels = donutLabels(s, g);
+  assert.equal(labels.length, 5); // 6% 미만(5%·3%·2%)은 생략
+  for (const side of ["left", "right"] as const) {
+    const ys = labels.filter((l) => l.side === side).map((l) => l.end[1]).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= g.gapY - 1e-9);
+    for (const y of ys) assert.ok(y >= g.top && y <= g.bottom);
+  }
+  // 비슷한 작은 조각이 몰려 있어도 겹치지 않음
+  const crowd = donutSlices([50, 9, 9, 9, 9, 7, 7].map((a, i) => ({ name: `c${i}`, amount: a, colorIndex: i })));
+  const cl = donutLabels(crowd, g);
+  for (const side of ["left", "right"] as const) {
+    const ys = cl.filter((l) => l.side === side).map((l) => l.end[1]).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= g.gapY - 1e-9);
+  }
 });

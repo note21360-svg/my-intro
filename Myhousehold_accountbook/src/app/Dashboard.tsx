@@ -1,7 +1,7 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
 import Link from "next/link";
-import { computeDashboard, dashboardRange, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, donutLabels, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { categoryColor } from "@/lib/categoryColors";
 import { formatWon } from "@/lib/money";
@@ -85,32 +85,63 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
+const DONUT = { w: 340, h: 260, cx: 170, cy: 130, r: 70, stroke: 26 };
+
 function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
   const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
+  const labels = donutLabels(slices, {
+    cx: DONUT.cx,
+    cy: DONUT.cy,
+    outer: DONUT.r + DONUT.stroke / 2,
+    gapY: 26,
+    minShare: 0.06, // 6% 미만은 글자가 겹쳐 생략 (아래 목록에 있음)
+    top: 14,
+    bottom: DONUT.h - 18,
+  });
   return (
-    <div className="mt-3 flex justify-center">
-      <svg viewBox="0 0 160 160" className="h-48 w-48" role="img" aria-label={`${label} ${formatWon(total)}`}>
+    <div className="mt-2 flex justify-center">
+      <svg viewBox={`0 0 ${DONUT.w} ${DONUT.h}`} className="h-auto w-full max-w-[340px]" role="img" aria-label={`${label} ${formatWon(total)}`}>
         {slices.map((s) => (
           <circle
             key={s.name}
-            r={60}
-            cx={80}
-            cy={80}
+            r={DONUT.r}
+            cx={DONUT.cx}
+            cy={DONUT.cy}
             fill="none"
             stroke={categoryColor(s.colorIndex)}
-            strokeWidth={22}
+            strokeWidth={DONUT.stroke}
             pathLength={100}
             strokeDasharray={`${Math.max(s.share * 100 - gap, 0.2)} 100`}
             strokeDashoffset={-s.start * 100}
-            transform="rotate(-90 80 80)"
+            transform={`rotate(-90 ${DONUT.cx} ${DONUT.cy})`}
           >
             <title>{`${s.name} ${formatWon(s.amount)} · ${Math.round(s.share * 100)}%`}</title>
           </circle>
         ))}
-        <text x={80} y={74} textAnchor="middle" fontSize={11} fill="#6b7280">
+        {labels.map((l) => {
+          const anchor = l.side === "right" ? "start" : "end";
+          const tx = l.end[0] + (l.side === "right" ? 3 : -3);
+          return (
+            <g key={l.name}>
+              <polyline
+                points={`${l.edge[0]},${l.edge[1]} ${l.elbow[0]},${l.elbow[1]} ${l.end[0]},${l.end[1]}`}
+                fill="none"
+                stroke="#9ca3af"
+                strokeWidth={1}
+              />
+              <text x={tx} y={l.end[1] - 2} textAnchor={anchor} fontSize={11} fill="#6b7280">
+                {l.name}
+              </text>
+              <text x={tx} y={l.end[1] + 11} textAnchor={anchor} fontSize={12} fontWeight={700} fill="#111827">
+                {formatWon(l.amount)}
+              </text>
+            </g>
+          );
+        })}
+        <text x={DONUT.cx} y={DONUT.cy - 6} textAnchor="middle" fontSize={11} fill="#6b7280">
           {label}
         </text>
-        <text x={80} y={94} textAnchor="middle" fontSize={14} fontWeight={700} fill="#111827">
+        <text x={DONUT.cx} y={DONUT.cy + 12} textAnchor="middle" fontSize={14} fontWeight={700} fill="#111827">
           {formatWon(total)}
         </text>
       </svg>

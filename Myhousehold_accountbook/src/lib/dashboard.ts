@@ -124,3 +124,50 @@ export function donutSlices(byGroup: { name: string; amount: number; colorIndex:
       return slice;
     });
 }
+
+/** 도넛 바깥 글자 자리 (B안: 조각에서 선을 빼서 바깥에 이름 + 금액). 작은 조각(minShare 미만)은 생략. */
+export type DonutLabel = {
+  name: string;
+  amount: number;
+  side: "left" | "right";
+  edge: [number, number]; // 조각 바깥 가장자리
+  elbow: [number, number]; // 꺾이는 점
+  end: [number, number]; // 선 끝 (글자 시작)
+};
+export function donutLabels(
+  slices: DonutSlice[],
+  g: { cx: number; cy: number; outer: number; gapY: number; minShare: number; top: number; bottom: number },
+): DonutLabel[] {
+  const raw = slices
+    .filter((s) => s.share >= g.minShare)
+    .map((s) => {
+      const ang = (s.start + s.share / 2) * 2 * Math.PI - Math.PI / 2;
+      const cos = Math.cos(ang);
+      const sin = Math.sin(ang);
+      return {
+        name: s.name,
+        amount: s.amount,
+        side: (cos >= 0 ? "right" : "left") as "left" | "right",
+        edge: [g.cx + (g.outer + 2) * cos, g.cy + (g.outer + 2) * sin] as [number, number],
+        y: g.cy + (g.outer + 14) * sin,
+        x: g.cx + (g.outer + 14) * cos,
+      };
+    });
+  // 같은 쪽에서 글자가 겹치지 않게 위에서부터 gapY만큼 띄운다
+  for (const side of ["left", "right"] as const) {
+    const list = raw.filter((l) => l.side === side).sort((a, b) => a.y - b.y);
+    for (let i = 0; i < list.length; i++) {
+      const min = i === 0 ? g.top : list[i - 1].y + g.gapY;
+      list[i].y = Math.max(list[i].y, min);
+    }
+    // 아래로 넘치면 아래에서부터 다시 위로 밀어 올린다
+    for (let i = list.length - 1; i >= 0; i--) {
+      const max = i === list.length - 1 ? g.bottom : list[i + 1].y - g.gapY;
+      list[i].y = Math.min(list[i].y, max);
+    }
+  }
+  return raw.map((l) => {
+    const endX = l.side === "right" ? Math.max(l.x, g.cx + g.outer * 0.6) + 10 : Math.min(l.x, g.cx - g.outer * 0.6) - 10;
+    return { name: l.name, amount: l.amount, side: l.side, edge: l.edge, elbow: [l.x, l.y], end: [endX, l.y] };
+  });
+}
