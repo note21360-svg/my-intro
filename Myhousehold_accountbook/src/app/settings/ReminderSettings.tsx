@@ -77,7 +77,13 @@ export function ReminderSettings({
         const perm = await Notification.requestPermission();
         if (perm !== "granted") {
           setState(perm === "denied" ? "denied" : "off");
-          setResult({ ok: false, message: "알림 권한을 허용해야 받을 수 있어요." });
+          setResult({
+            ok: false,
+            message:
+              perm === "denied"
+                ? "알림이 차단돼 있어요. 주소창 왼쪽 아이콘 → 권한 → 알림을 '허용'으로 바꾼 뒤 다시 눌러 주세요."
+                : "크롬이 허용 창을 접어 뒀어요. 주소창 왼쪽의 줄 그어진 종 아이콘을 눌러 '허용'한 뒤 다시 눌러 주세요.",
+          });
           return;
         }
         const sub =
