@@ -33,6 +33,15 @@ export type ReviewTx = {
   href?: string | null; // 직접 입력 거래: 수정 화면으로
   locked?: boolean; // 취소된 거래: 고칠 수 없음
   rule?: RuleMatch | null; // 이 이름에 걸리는 자동 분류 규칙
+  preset?: Preset; // 거래 분류: 지금 분류를 미리 골라 둔다
+};
+
+export type DepositType = "salary" | "refund" | "settlement" | "interest" | "other";
+export type Preset = {
+  categoryId?: string | null; // 지출 소분류
+  reason?: string | null; // 지출 제외 사유
+  depositType?: DepositType | null;
+  prevMonth?: boolean;
 };
 
 export type ReviewRaw = {
@@ -124,10 +133,13 @@ function ErrorText({ state }: { state: ReviewState }) {
 /** 지출 (미분류 또는 확인 필요): 분류 지정 / 지출 제외 / (확인 필요만) 무시 */
 function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
   const [state, action, pending] = useActionState(reviewTx, START);
-  const [groupId, setGroupId] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [mode, setMode] = useState<"classify" | "exclude">("classify");
-  const [reason, setReason] = useState<string | null>(null);
+  const presetCat = t.preset?.categoryId ?? null;
+  const presetReason = EXCLUDE_REASONS.some((r) => r.value === t.preset?.reason) ? (t.preset?.reason ?? null) : null;
+  const presetGroup = presetCat ? (groups.find((g) => g.children.some((c) => c.id === presetCat))?.id ?? null) : null;
+  const [groupId, setGroupId] = useState<string | null>(presetGroup);
+  const [categoryId, setCategoryId] = useState<string | null>(presetGroup ? presetCat : null);
+  const [mode, setMode] = useState<"classify" | "exclude">(presetReason ? "exclude" : "classify");
+  const [reason, setReason] = useState<string | null>(presetReason);
   const group = groups.find((g) => g.id === groupId) ?? null;
 
   return (
@@ -220,7 +232,6 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
 
 export type { LinkCandidate };
 
-type DepositType = "salary" | "refund" | "settlement" | "interest" | "other";
 const DEPOSIT_TYPES: { value: DepositType; label: string }[] = [
   { value: "salary", label: "급여" },
   { value: "refund", label: "환불" },
@@ -298,9 +309,11 @@ function LinkPicker({
 /** 입금: 급여 / 환불 / 정산 / 이자 / 기타 (PRD 8.4). 보낸 사람 규칙은 여기서 만들지 않는다. */
 function IncomePanel({ t, links }: { t: ReviewTx; links: LinkCandidate[] }) {
   const [state, action, pending] = useActionState(reviewDeposit, START);
-  const [type, setType] = useState<DepositType | null>(null);
-  const [prev, setPrev] = useState(false);
-  const [linkId, setLinkId] = useState<string | null>(null);
+  const [type, setType] = useState<DepositType | null>(t.preset?.depositType ?? null);
+  const [prev, setPrev] = useState(t.preset?.prevMonth ?? false);
+  const [linkId, setLinkId] = useState<string | null>(
+    t.preset?.depositType === "refund" || t.preset?.depositType === "settlement" ? (t.linkedId ?? null) : null,
+  );
   return (
     <form action={action} className="space-y-3 border-t border-gray-100 p-3">
       <input type="hidden" name="id" value={t.id} />
@@ -312,7 +325,7 @@ function IncomePanel({ t, links }: { t: ReviewTx; links: LinkCandidate[] }) {
             type="button"
             onClick={() => {
               setType(d.value);
-              setLinkId(null);
+              setLinkId(d.value === t.preset?.depositType ? (t.linkedId ?? null) : null);
             }}
             className={`h-10 rounded-xl text-sm font-medium ${type === d.value ? "bg-white shadow-sm" : "text-gray-500"}`}
           >

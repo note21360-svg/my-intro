@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import type { PickGroup } from "@/app/entry/EntryForm";
-import { TxReviewList, type ReviewTx } from "@/app/review/ReviewItems";
+import { TxReviewList, type DepositType, type Preset, type ReviewTx } from "@/app/review/ReviewItems";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { isValidYm } from "@/lib/calendar";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
@@ -36,6 +36,8 @@ type Row = {
   memo: string | null;
   source: "auto" | "manual";
   linked_tx_id: string | null;
+  category_id: string | null;
+  count_as_prev_month: boolean;
   category: { name: string; parent: { name: string } | null } | null;
 };
 
@@ -43,6 +45,26 @@ function labelOf(r: Row): string {
   const base = txLabel({ kind: r.kind, status: r.status, categoryName: r.category?.name ?? null, excludeReason: r.exclude_reason });
   if (r.status === "cancelled") return "취소됨";
   return r.category?.parent && r.kind !== "excluded" ? `${r.category.parent.name} › ${base}` : base;
+}
+
+/** 지금 분류를 패널의 처음 선택값으로 (정리 전 거래는 비워 둔다) */
+function presetOf(r: Row, deposit: boolean): Preset | undefined {
+  if (r.status !== "done") return undefined;
+  if (deposit) {
+    const reason = r.exclude_reason;
+    const type: DepositType | null =
+      r.kind === "income"
+        ? r.category?.name === "급여"
+          ? "salary"
+          : "other"
+        : reason === "refund" || reason === "settlement" || reason === "interest"
+          ? reason
+          : reason === "not_income"
+            ? "other"
+            : null;
+    return { depositType: type, prevMonth: r.count_as_prev_month };
+  }
+  return r.kind === "excluded" ? { reason: r.exclude_reason } : { categoryId: r.category_id };
 }
 
 function toItem(r: Row, rules: RuleLite[]): ReviewTx {
@@ -65,6 +87,7 @@ function toItem(r: Row, rules: RuleLite[]): ReviewTx {
     linkedId: r.linked_tx_id,
     href: r.source === "manual" && r.kind !== "excluded" ? `/tx/${r.id}` : null,
     locked: r.status === "cancelled" || (r.source === "manual" && r.kind === "excluded"),
+    preset: presetOf(r, deposit),
     rule:
       r.source === "auto" && target && target !== "income_pending"
         ? matchRule(rules, target === "needs_review" ? "receiver" : "merchant", r.counterparty)
@@ -85,7 +108,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
     supabase
       .from("transactions")
       .select(
-        "id, kind, exclude_reason, status, amount, tx_date, tx_time, counterparty, payment_method, card_or_account, detail, memo, source, linked_tx_id, category:category_id(name, parent:parent_id(name))",
+        "id, kind, exclude_reason, status, amount, tx_date, tx_time, counterparty, payment_method, card_or_account, detail, memo, source, linked_tx_id, category_id, count_as_prev_month, category:category_id(name, parent:parent_id(name))",
       )
       .gte("tx_date", from)
       .lte("tx_date", to)
