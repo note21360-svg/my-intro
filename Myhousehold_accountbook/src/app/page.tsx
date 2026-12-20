@@ -1,6 +1,7 @@
 // 첫 화면: 대시보드(PRD 8.6), 최근 입력. 직접 입력한 거래는 눌러서 수정·삭제.
 
 import { Gowun_Batang } from "next/font/google";
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions";
@@ -194,7 +195,8 @@ export default function Home(props: PageProps<"/">) {
   return (
     <main className="px-4 pt-6 pb-6">
       <h1 className={`${titleFont.className} text-2xl font-bold`}>우리집가계부</h1>
-      <p className="mt-1 mb-5 text-sm text-gray-500">ㅈㅇㅈㅇ</p>
+      {/* 직접 쓴 손글씨 'ㅈㅇㅈㅇ' (public/signature.png, 4배 크기로 저장해 선명하게) */}
+      <Image src="/signature.png" alt="ㅈㅇㅈㅇ" width={87} height={28} priority className="mt-1.5 mb-5 h-7 w-auto" />
       <Suspense>
         <DoneNotice searchParams={props.searchParams} />
       </Suspense>
