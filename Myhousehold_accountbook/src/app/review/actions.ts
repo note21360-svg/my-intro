@@ -10,11 +10,28 @@ export type ReviewState = { error: string | null; doneId: string | null };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** 거래 분류 탭: 이미 정리한 거래면 먼저 정리 전 상태로 되돌린다 */
+async function reopenIfAsked(supabase: Awaited<ReturnType<typeof createClient>>, fd: FormData, id: string): Promise<string | null> {
+  if (fd.get("reopen") !== "1") return null;
+  const { error } = await supabase.rpc("reopen_transaction", { p_id: id });
+  if (!error) return null;
+  console.error("다시 분류 실패", error.code ?? "unknown");
+  return "이 거래는 다시 분류할 수 없어요. 새로고침해 주세요.";
+}
+
+function revalidateAll() {
+  revalidatePath("/review");
+  revalidatePath("/");
+  revalidatePath("/categories/tx");
+}
+
 export async function reviewTx(_prev: ReviewState, fd: FormData): Promise<ReviewState> {
   const parsed = parseTxReview((k) => fd.get(k));
   if (!parsed.ok) return { error: REVIEW_ERRORS[parsed.error], doneId: null };
   const v = parsed.value;
   const supabase = await createClient();
+  const reopenError = await reopenIfAsked(supabase, fd, v.id);
+  if (reopenError) return { error: reopenError, doneId: null };
 
   let category = v.categoryId;
   if (v.action === "income") {
@@ -45,15 +62,14 @@ export async function reviewTx(_prev: ReviewState, fd: FormData): Promise<Review
     return {
       error:
         error.code === "23514"
-          ? "고른 분류를 쓸 수 없어요. 숨긴 분류인지 확인해 주세요."
+          ? "고른 분류를 쓸 수 없어요. 숨긴 분류이거나, 환불·정산이 연결된 지출은 지출 제외로 바꿀 수 없어요."
           : error.code === "22023"
             ? "이미 정리된 항목이에요. 새로고침해 주세요."
             : "저장하지 못했어요. 잠시 후 다시 해 주세요.",
       doneId: null,
     };
   }
-  revalidatePath("/review");
-  revalidatePath("/");
+  revalidateAll();
   return { error: null, doneId: v.id };
 }
 
@@ -78,6 +94,8 @@ export async function reviewDeposit(_prev: ReviewState, fd: FormData): Promise<R
   if (!parsed.ok) return { error: DEPOSIT_ERRORS[parsed.error], doneId: null };
   const v = parsed.value;
   const supabase = await createClient();
+  const reopenError = await reopenIfAsked(supabase, fd, v.id);
+  if (reopenError) return { error: reopenError, doneId: null };
   const { error } = await supabase.rpc("review_deposit", {
     p_id: v.id,
     p_action: v.action,
@@ -100,7 +118,6 @@ export async function reviewDeposit(_prev: ReviewState, fd: FormData): Promise<R
       doneId: null,
     };
   }
-  revalidatePath("/review");
-  revalidatePath("/");
+  revalidateAll();
   return { error: null, doneId: v.id };
 }

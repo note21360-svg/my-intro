@@ -153,3 +153,21 @@ export function canLink(
 ): boolean {
   return e.date <= deposit.date && e.date >= fromDate && e.amount - e.refunded >= deposit.amount;
 }
+
+// ── 거래 분류 탭: 이미 정리한 자동 거래를 다시 분류 ──
+
+const DEPOSIT_REASONS = ["not_income", "refund", "settlement", "interest"];
+
+/** 다시 분류할 때 열 패널의 상태 (DB reopen_transaction 과 같은 규칙) */
+export function reopenTarget(t: {
+  kind: string;
+  status: string;
+  excludeReason: string | null;
+  paymentMethod: string | null;
+}): "unclassified" | "needs_review" | "income_pending" | null {
+  if (t.status === "cancelled") return null;
+  if (t.status === "unclassified" || t.status === "needs_review" || t.status === "income_pending") return t.status;
+  const deposit = t.kind === "income" || (t.kind === "excluded" && DEPOSIT_REASONS.includes(t.excludeReason ?? ""));
+  if (deposit) return "income_pending";
+  return (t.paymentMethod ?? "").endsWith("계좌") ? "needs_review" : "unclassified";
+}

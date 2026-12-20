@@ -7,6 +7,7 @@ import { useActionState, useState } from "react";
 import type { PickGroup } from "@/app/entry/EntryForm";
 import { shouldAskPrevMonth } from "@/lib/budget";
 import { DETAIL_MAX, MEMO_MAX } from "@/lib/entry";
+import type { LinkCandidate } from "@/lib/linkCandidates";
 import { formatWon } from "@/lib/money";
 import { addDays } from "@/lib/kst";
 import { EXCLUDE_REASONS, LINK_LOOKBACK_DAYS, canLink } from "@/lib/review";
@@ -22,6 +23,14 @@ export type ReviewTx = {
   counterparty: string | null;
   paymentMethod: string | null;
   account: string | null;
+  // 분류 탭 '거래 분류'에서만 쓰는 값
+  label?: string | null; // 지금 분류 (예: '식비 › 외식', '지출 제외 · 카드대금')
+  detail?: string | null;
+  memo?: string | null;
+  reopen?: boolean; // 이미 정리한 거래 → 저장할 때 먼저 되돌린다
+  linkedId?: string | null; // 지금 연결된 지출 (환불·정산)
+  href?: string | null; // 직접 입력 거래: 수정 화면으로
+  locked?: boolean; // 취소된 거래: 고칠 수 없음
 };
 
 export type ReviewRaw = {
@@ -47,6 +56,7 @@ function Summary({ t }: { t: ReviewTx }) {
         <p className="mt-0.5 truncate text-xs text-gray-400">
           {[`${md(t.date)}${t.time ? ` ${t.time}` : ""}`, t.paymentMethod, t.account].filter(Boolean).join(" · ")}
         </p>
+        {t.label && <p className="mt-0.5 truncate text-xs font-medium text-gray-600">{t.label}</p>}
       </div>
       <p className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : ""}`}>
         {t.kind === "income" ? "+" : ""}
@@ -56,13 +66,17 @@ function Summary({ t }: { t: ReviewTx }) {
   );
 }
 
-function TextInputs() {
+function TextInputs({ t }: { t?: ReviewTx }) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <input name="detail" maxLength={DETAIL_MAX} placeholder="세부사항" className={input} />
-      <input name="memo" maxLength={MEMO_MAX} placeholder="비고" className={input} />
+      <input name="detail" maxLength={DETAIL_MAX} placeholder="세부사항" defaultValue={t?.detail ?? ""} className={input} />
+      <input name="memo" maxLength={MEMO_MAX} placeholder="비고" defaultValue={t?.memo ?? ""} className={input} />
     </div>
   );
+}
+
+function ReopenInput({ t }: { t: ReviewTx }) {
+  return t.reopen ? <input type="hidden" name="reopen" value="1" /> : null;
 }
 
 /** '앞으로 이 이름은 항상 이렇게' (기본 켬, PRD 6장) */
@@ -98,6 +112,7 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
   return (
     <form action={action} className="space-y-3 border-t border-gray-100 p-3">
       <input type="hidden" name="id" value={t.id} />
+      <ReopenInput t={t} />
       <div className="grid grid-cols-2 gap-2 rounded-2xl bg-gray-100 p-1">
         {(["classify", "exclude"] as const).map((m) => (
           <button
@@ -153,7 +168,7 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
         </>
       )}
 
-      <TextInputs />
+      <TextInputs t={t} />
       <Remember name={t.counterparty} />
       <ErrorText state={state} />
       <div className="flex gap-2">
@@ -182,15 +197,7 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
   );
 }
 
-export type LinkCandidate = {
-  id: string;
-  date: string; // YYYY-MM-DD
-  time: string | null;
-  name: string; // 가맹점·세부사항·분류 중 있는 것
-  category: string | null;
-  amount: number;
-  refunded: number;
-};
+export type { LinkCandidate };
 
 type DepositType = "salary" | "refund" | "settlement" | "interest" | "other";
 const DEPOSIT_TYPES: { value: DepositType; label: string }[] = [
@@ -220,7 +227,9 @@ function LinkPicker({
 }) {
   const [q, setQ] = useState("");
   const from = addDays(t.date, -LINK_LOOKBACK_DAYS);
-  const ok = links.filter((e) => canLink(e, t, from));
+  // 다시 분류하는 입금이 지금 줄이고 있는 지출은, 그 몫을 돌려놓고 본다
+  const adjusted = links.map((e) => (e.id === t.linkedId ? { ...e, refunded: Math.max(0, e.refunded - t.amount) } : e));
+  const ok = adjusted.filter((e) => canLink(e, t, from));
   const shown = ok.filter((e) => !q.trim() || `${e.name} ${e.category ?? ""}`.includes(q.trim()));
   if (ok.length === 0) {
     return (
@@ -274,6 +283,7 @@ function IncomePanel({ t, links }: { t: ReviewTx; links: LinkCandidate[] }) {
   return (
     <form action={action} className="space-y-3 border-t border-gray-100 p-3">
       <input type="hidden" name="id" value={t.id} />
+      <ReopenInput t={t} />
       <div className="grid grid-cols-5 gap-1 rounded-2xl bg-gray-100 p-1">
         {DEPOSIT_TYPES.map((d) => (
           <button
@@ -325,7 +335,7 @@ function IncomePanel({ t, links }: { t: ReviewTx; links: LinkCandidate[] }) {
         </p>
       )}
 
-      {type !== null && <TextInputs />}
+      {type !== null && <TextInputs t={t} />}
       <ErrorText state={state} />
 
       {type === "salary" && (
@@ -371,6 +381,18 @@ export function TxReviewList({
     <ul className="divide-y divide-gray-100 rounded-2xl border border-gray-200">
       {items.map((t) => (
         <li key={t.id}>
+          {t.href ? (
+            <Link href={t.href} className="flex min-h-14 w-full items-center gap-2 p-3 active:bg-gray-50">
+              <Summary t={t} />
+              <span aria-hidden className="shrink-0 text-gray-300">
+                ›
+              </span>
+            </Link>
+          ) : t.locked ? (
+            <div className="flex min-h-14 w-full items-center gap-2 p-3 opacity-50">
+              <Summary t={t} />
+            </div>
+          ) : (
           <button
             type="button"
             onClick={() => setOpen(open === t.id ? null : t.id)}
@@ -382,6 +404,7 @@ export function TxReviewList({
               {open === t.id ? "▴" : "▾"}
             </span>
           </button>
+          )}
           {open === t.id && (t.kind === "income" ? <IncomePanel t={t} links={links} /> : <ExpensePanel t={t} groups={groups} />)}
         </li>
       ))}

@@ -58,13 +58,8 @@ async function Editor() {
 
 export default function CategoriesPage() {
   return (
-    <main className="space-y-2 px-4 py-6">
-      <div>
-        <h1 className="text-2xl font-bold">분류</h1>
-      </div>
-      <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
-        <Editor />
-      </Suspense>
-    </main>
+    <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
+      <Editor />
+    </Suspense>
   );
 }

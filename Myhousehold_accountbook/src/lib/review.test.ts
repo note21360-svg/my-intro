@@ -85,3 +85,18 @@ test("입금 라벨", () => {
   assert.equal(txLabel({ kind: "income", status: "done", categoryName: "기타" }), "기타 수입");
   assert.equal(txLabel({ kind: "income", status: "done", categoryName: "급여" }), "급여");
 });
+
+import { reopenTarget } from "./review.ts";
+
+test("다시 분류할 때 열 상태", () => {
+  const base = { excludeReason: null, paymentMethod: "삼성카드" };
+  assert.equal(reopenTarget({ ...base, kind: "expense", status: "done" }), "unclassified");
+  assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "card_bill", paymentMethod: "카카오뱅크 계좌" }), "needs_review");
+  assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "own_transfer", paymentMethod: "카카오뱅크 계좌" }), "needs_review");
+  assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "settlement", paymentMethod: "카카오뱅크 계좌" }), "income_pending");
+  assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "not_income", paymentMethod: "카카오뱅크 계좌" }), "income_pending");
+  assert.equal(reopenTarget({ kind: "income", status: "done", excludeReason: null, paymentMethod: "카카오뱅크 계좌" }), "income_pending");
+  assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "voucher_purchase", paymentMethod: "삼성카드" }), "unclassified");
+  assert.equal(reopenTarget({ ...base, kind: "expense", status: "unclassified" }), "unclassified");
+  assert.equal(reopenTarget({ ...base, kind: "expense", status: "cancelled" }), null);
+});

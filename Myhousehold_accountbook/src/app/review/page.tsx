@@ -6,12 +6,12 @@ import { Suspense } from "react";
 import type { PickGroup } from "@/app/entry/EntryForm";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
-import { addDays, kstParts } from "@/lib/kst";
-import { LINK_LOOKBACK_DAYS } from "@/lib/review";
+import { kstParts } from "@/lib/kst";
+import { loadLinkCandidates } from "@/lib/linkCandidates";
 import { sourceLabel } from "@/lib/sources";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
-import { RawReviewList, TxReviewList, type LinkCandidate, type ReviewRaw, type ReviewTx } from "./ReviewItems";
+import { RawReviewList, TxReviewList, type ReviewRaw, type ReviewTx } from "./ReviewItems";
 
 type TxDb = {
   id: string;
@@ -112,42 +112,8 @@ async function Lists() {
   }));
   const total = all.length + rawItems.length;
 
-  // 환불·정산으로 줄일 수 있는 지출 후보 (입금 중 가장 이른 날 − 90일 ~ 가장 늦은 날)
-  let links: LinkCandidate[] = [];
-  if (income.length > 0) {
-    const dates = income.map((t) => t.date).sort();
-    const { data: ex } = await supabase
-      .from("transactions")
-      .select("id, tx_date, tx_time, amount, refunded_amount, counterparty, detail, category:category_id(name)")
-      .eq("kind", "expense")
-      .in("status", ["done", "unclassified"])
-      .gte("tx_date", addDays(dates[0], -LINK_LOOKBACK_DAYS))
-      .lte("tx_date", dates[dates.length - 1])
-      .order("tx_date", { ascending: false })
-      .order("tx_time", { ascending: false, nullsFirst: false })
-      .limit(500)
-      .returns<
-        {
-          id: string;
-          tx_date: string;
-          tx_time: string | null;
-          amount: number;
-          refunded_amount: number;
-          counterparty: string | null;
-          detail: string | null;
-          category: { name: string } | null;
-        }[]
-      >();
-    links = (ex ?? []).map((e) => ({
-      id: e.id,
-      date: e.tx_date,
-      time: e.tx_time ? e.tx_time.slice(0, 5) : null,
-      name: e.counterparty ?? e.detail ?? e.category?.name ?? "(이름 없음)",
-      category: e.category?.name ?? null,
-      amount: e.amount,
-      refunded: e.refunded_amount,
-    }));
-  }
+  // 환불·정산으로 줄일 수 있는 지출 후보
+  const links = await loadLinkCandidates(supabase, income.map((t) => t.date));
 
   return (
     <div className="space-y-6">
