@@ -82,3 +82,19 @@ export function ruleActionLabel(r: { action: string; exclude_reason: string | nu
       return r.action;
   }
 }
+
+export type RuleLite = { id: string; kind: RuleKind; pattern: string; created_at: string };
+export type RuleMatch = { id: string; pattern: string; exact: boolean };
+
+/** 이름에 걸리는 규칙 (DB apply_classify_rules 와 같은 순서: 포함 일치, 긴 글자 먼저, 최신 먼저).
+ *  exact: '항상 이렇게' 체크로 만든 규칙처럼 이름 전체(앞 50자)와 같은 규칙 */
+export function matchRule(rules: RuleLite[], kind: RuleKind, name: string | null): RuleMatch | null {
+  const n = (name ?? "").trim().toLowerCase();
+  if (!n) return null;
+  const hit = rules
+    .filter((r) => r.kind === kind && r.pattern && n.includes(r.pattern.toLowerCase()))
+    .sort((a, b) => [...b.pattern].length - [...a.pattern].length || b.created_at.localeCompare(a.created_at))[0];
+  if (!hit) return null;
+  const full = [...(name ?? "").trim()].slice(0, RULE_PATTERN_MAX).join("").toLowerCase();
+  return { id: hit.id, pattern: hit.pattern, exact: hit.pattern.toLowerCase() === full };
+}

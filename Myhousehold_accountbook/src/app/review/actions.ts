@@ -69,7 +69,14 @@ export async function reviewTx(_prev: ReviewState, fd: FormData): Promise<Review
       doneId: null,
     };
   }
+  // '항상 이렇게'를 끄고 저장 → 이 이름으로 만든 규칙을 지운다
+  const forget = fd.get("forget_rule");
+  if (!v.remember && v.action !== "ignore" && typeof forget === "string" && UUID.test(forget)) {
+    const del = await supabase.from("classify_rules").delete().eq("id", forget);
+    if (del.error) console.error("규칙 지우기 실패", del.error.code ?? "unknown");
+  }
   revalidateAll();
+  revalidatePath("/settings/rules");
   return { error: null, doneId: v.id };
 }
 

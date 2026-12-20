@@ -32,3 +32,20 @@ test("처리 설명", () => {
   assert.equal(ruleActionLabel({ action: "exclude", exclude_reason: "card_bill", categoryLabel: null }), "지출 제외 · 카드대금");
   assert.equal(ruleActionLabel({ action: "category", exclude_reason: null, categoryLabel: "고정비 › 통신비" }), "고정비 › 통신비");
 });
+
+import { matchRule, type RuleLite } from "./rules.ts";
+
+test("이름에 걸리는 규칙 찾기", () => {
+  const rules: RuleLite[] = [
+    { id: "a", kind: "receiver", pattern: "삼성카드", created_at: "2026-12-01" },
+    { id: "b", kind: "merchant", pattern: "가나다", created_at: "2026-12-01" },
+    { id: "c", kind: "merchant", pattern: "가나다식당", created_at: "2026-12-02" },
+    { id: "d", kind: "sender", pattern: "약국", created_at: "2026-12-01" },
+  ];
+  assert.deepEqual(matchRule(rules, "merchant", "가나다식당"), { id: "c", pattern: "가나다식당", exact: true });
+  assert.deepEqual(matchRule(rules, "merchant", "가나다마트"), { id: "b", pattern: "가나다", exact: false });
+  assert.deepEqual(matchRule(rules, "receiver", "삼성카드(주)"), { id: "a", pattern: "삼성카드", exact: false });
+  assert.equal(matchRule(rules, "merchant", "삼성카드"), null); // 종류가 다르면 안 걸림
+  assert.equal(matchRule(rules, "merchant", null), null);
+  assert.deepEqual(matchRule(rules, "merchant", " 가나다식당 "), { id: "c", pattern: "가나다식당", exact: true });
+});

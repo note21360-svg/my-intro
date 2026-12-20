@@ -13,6 +13,7 @@ import { groupCategories, type CategoryRow } from "@/lib/categories";
 import { addMonths, daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { loadLinkCandidates } from "@/lib/linkCandidates";
 import { reopenTarget } from "@/lib/review";
+import { matchRule, type RuleLite } from "@/lib/rules";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { txLabel } from "@/lib/transactions";
@@ -44,7 +45,7 @@ function labelOf(r: Row): string {
   return r.category?.parent && r.kind !== "excluded" ? `${r.category.parent.name} › ${base}` : base;
 }
 
-function toItem(r: Row): ReviewTx {
+function toItem(r: Row, rules: RuleLite[]): ReviewTx {
   const target = reopenTarget({ kind: r.kind, status: r.status, excludeReason: r.exclude_reason, paymentMethod: r.payment_method });
   const deposit = target === "income_pending";
   return {
@@ -64,6 +65,10 @@ function toItem(r: Row): ReviewTx {
     linkedId: r.linked_tx_id,
     href: r.source === "manual" && r.kind !== "excluded" ? `/tx/${r.id}` : null,
     locked: r.status === "cancelled" || (r.source === "manual" && r.kind === "excluded"),
+    rule:
+      r.source === "auto" && target && target !== "income_pending"
+        ? matchRule(rules, target === "needs_review" ? "receiver" : "merchant", r.counterparty)
+        : null,
   };
 }
 
@@ -76,7 +81,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
   const to = `${month}-${String(daysInMonth(month)).padStart(2, "0")}`;
 
   const supabase = await createClient();
-  const [{ data, error }, { data: cats }] = await Promise.all([
+  const [{ data, error }, { data: cats }, { data: rules }] = await Promise.all([
     supabase
       .from("transactions")
       .select(
@@ -93,6 +98,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
       .select("id, parent_id, kind, name, sort_order, is_hidden, is_temporary")
       .eq("kind", "expense")
       .returns<CategoryRow[]>(),
+    supabase.from("classify_rules").select("id, kind, pattern, created_at").returns<RuleLite[]>(),
   ]);
   if (error) return <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">거래를 불러오지 못했어요.</p>;
 
@@ -106,7 +112,7 @@ async function List({ searchParams }: { searchParams: Promise<Record<string, str
     }))
     .filter((g) => g.children.length > 0);
 
-  const items = (data ?? []).map(toItem);
+  const items = (data ?? []).map((r) => toItem(r, rules ?? []));
   const links = await loadLinkCandidates(
     supabase,
     items.filter((t) => t.kind === "income" && !t.href && !t.locked).map((t) => t.date),

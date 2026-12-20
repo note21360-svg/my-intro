@@ -9,6 +9,7 @@ import { shouldAskPrevMonth } from "@/lib/budget";
 import { DETAIL_MAX, MEMO_MAX } from "@/lib/entry";
 import type { LinkCandidate } from "@/lib/linkCandidates";
 import { formatWon } from "@/lib/money";
+import type { RuleMatch } from "@/lib/rules";
 import { addDays } from "@/lib/kst";
 import { EXCLUDE_REASONS, LINK_LOOKBACK_DAYS, canLink } from "@/lib/review";
 import { ignoreNotification, reviewDeposit, reviewTx, type ReviewState } from "./actions";
@@ -31,6 +32,7 @@ export type ReviewTx = {
   linkedId?: string | null; // 지금 연결된 지출 (환불·정산)
   href?: string | null; // 직접 입력 거래: 수정 화면으로
   locked?: boolean; // 취소된 거래: 고칠 수 없음
+  rule?: RuleMatch | null; // 이 이름에 걸리는 자동 분류 규칙
 };
 
 export type ReviewRaw = {
@@ -79,16 +81,35 @@ function ReopenInput({ t }: { t: ReviewTx }) {
   return t.reopen ? <input type="hidden" name="reopen" value="1" /> : null;
 }
 
-/** '앞으로 이 이름은 항상 이렇게' (기본 켬, PRD 6장) */
-function Remember({ name }: { name: string | null }) {
+/** '앞으로 이 이름은 항상 이렇게' (PRD 6장)
+ *  - 이름 전체로 만든 규칙이 있으면: 켜져 있고, 끄고 저장하면 그 규칙을 지운다.
+ *  - 이름 일부(예: '삼성카드')로 걸리는 규칙이 있으면: 그 규칙을 알려 주고, 켜면 이 이름 전체로 새 규칙을 만든다.
+ *  - 규칙이 없으면: 오늘 정리에서는 켬, 다시 분류할 때는 끔. */
+function Remember({ t }: { t: ReviewTx }) {
+  const name = t.counterparty;
   if (!name) return null;
+  const rule = t.rule ?? null;
+  const defaultOn = rule ? rule.exact : !t.reopen;
   return (
-    <label className="flex min-h-11 items-center gap-3 rounded-xl bg-gray-50 px-3">
-      <input type="checkbox" name="remember" defaultChecked className="h-5 w-5 shrink-0 accent-gray-900" />
-      <span className="min-w-0 text-sm text-gray-700">
-        앞으로 <span className="font-semibold">&lsquo;{name}&rsquo;</span>은(는) 항상 이렇게
-      </span>
-    </label>
+    <div className="space-y-1">
+      <label className="flex min-h-11 items-center gap-3 rounded-xl bg-gray-50 px-3">
+        <input type="checkbox" name="remember" defaultChecked={defaultOn} className="h-5 w-5 shrink-0 accent-gray-900" />
+        <span className="min-w-0 text-sm text-gray-700">
+          앞으로 <span className="font-semibold">&lsquo;{name}&rsquo;</span>은(는) 항상 이렇게
+        </span>
+      </label>
+      {rule?.exact && (
+        <>
+          <input type="hidden" name="forget_rule" value={rule.id} />
+          <p className="px-1 text-xs text-gray-500">지금 이 이름으로 자동 분류 중이에요. 체크를 끄고 저장하면 규칙을 지워요.</p>
+        </>
+      )}
+      {rule && !rule.exact && (
+        <p className="px-1 text-xs text-gray-500">
+          지금은 &lsquo;{rule.pattern}&rsquo; 규칙으로 자동 분류돼요. 그 규칙은 설정 › 자동 분류 규칙에서 고칠 수 있어요.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -169,7 +190,7 @@ function ExpensePanel({ t, groups }: { t: ReviewTx; groups: PickGroup[] }) {
       )}
 
       <TextInputs t={t} />
-      <Remember name={t.counterparty} />
+      <Remember t={t} />
       <ErrorText state={state} />
       <div className="flex gap-2">
         {t.status === "needs_review" && (
