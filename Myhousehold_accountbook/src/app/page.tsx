@@ -1,11 +1,11 @@
 // 첫 화면: 대시보드(PRD 8.6), 최근 입력. 직접 입력한 거래는 눌러서 수정·삭제.
 
-import { Gowun_Batang } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions";
 import { DashboardSection } from "./Dashboard";
+import { titleFont } from "./fonts";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { relativeDayLabel, todayKst } from "@/lib/kst";
@@ -187,9 +187,6 @@ async function HomeContent() {
     </div>
   );
 }
-
-// 제목 글씨체: 고운바탕 (구글 글씨체, 빌드할 때 받아서 앱과 같이 배포된다)
-const titleFont = Gowun_Batang({ weight: "700", subsets: ["latin"], display: "swap", preload: false });
 
 export default function Home(props: PageProps<"/">) {
   return (
