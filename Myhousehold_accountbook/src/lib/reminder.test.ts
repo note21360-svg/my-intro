@@ -6,7 +6,8 @@ test("알림 문구: 건수만, 정리 화면으로", () => {
   const p = reminderPayload(3);
   assert.equal(p.body, "오늘 정리할 항목이 3건 있어요.");
   assert.equal(p.url, "/review");
-  assert.equal(reminderPayload(0).body, "정리할 항목이 있어요.");
+  assert.equal(reminderPayload(0).body, "오늘 정리할 거래가 없어요 ✓");
+  assert.equal(reminderPayload(0).url, "/"); // 0건이면 홈으로
 });
 
 test("없어진 구독 판정", () => {

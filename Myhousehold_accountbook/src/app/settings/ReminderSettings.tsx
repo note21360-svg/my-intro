@@ -149,7 +149,7 @@ export function ReminderSettings({
           ))}
         </select>
         <p className="text-xs leading-5 text-gray-500">
-          정리할 항목이 1건 이상일 때만, 하루 한 번 보내요. 시각은 정시 단위예요. 다른 구성원과 따로 정해요.
+          하루 한 번 보내요. 정리할 항목이 없는 날도 “정리할 거래가 없어요”라고 알려줘요. 시각은 정시 단위예요. 다른 구성원과 따로 정해요.
         </p>
         <button
           type="submit"

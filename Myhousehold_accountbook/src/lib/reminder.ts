@@ -11,8 +11,8 @@ export function reminderPayload(pending: number): ReminderPayload {
   const n = Math.max(0, Math.trunc(pending));
   return {
     title: "우리집가계부",
-    body: n > 0 ? `오늘 정리할 항목이 ${n}건 있어요.` : "정리할 항목이 있어요.",
-    url: REMINDER_URL,
+    body: n > 0 ? `오늘 정리할 항목이 ${n}건 있어요.` : "오늘 정리할 거래가 없어요 ✓",
+    url: n > 0 ? REMINDER_URL : "/",
   };
 }
 
