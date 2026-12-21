@@ -1,13 +1,11 @@
-// 로그인 전 화면 (C안): 따뜻한 바탕, 신호등 장식, 제목(고운바탕)과 손글씨, 오늘 카드 모양 장식, 구글 로그인 버튼.
-// 오늘 카드의 숫자는 꾸밈용 예시다. 로그인 전에는 우리집 데이터를 읽지 않는다.
+// 로그인 전 화면 (B안): 가운데에 집 그림, 제목(고운바탕)과 손글씨, 한 줄 소개, 구글 로그인 버튼.
+// 로그인 전에는 우리집 데이터를 읽지 않는다.
 
 import Image from "next/image";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { signInWithGoogle } from "@/app/actions";
 import { titleFont } from "@/app/fonts";
 import { SetupNeeded } from "@/components/SetupNeeded";
-import { isoWeekday, parseYmd, todayKst } from "@/lib/kst";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 
 const ERRORS: Record<string, string> = {
@@ -17,28 +15,23 @@ const ERRORS: Record<string, string> = {
   setup: "우리집을 확인하지 못했어요. Supabase SQL 설정을 확인해 주세요.",
 };
 
-const WEEKDAY = ["", "월", "화", "수", "목", "금", "토", "일"];
-
 async function ErrorMessage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
   if (!error) return null;
   return <p className="mt-6 w-full rounded-2xl bg-red-50 p-4 text-left text-sm text-red-800">{ERRORS[error] ?? ERRORS.auth}</p>;
 }
 
-/** 오늘 날짜(한국 시간). 요청할 때마다 계산한다. */
-async function TodayLabel() {
-  await connection();
-  const today = todayKst();
-  const { month, day } = parseYmd(today);
+/** 집 그림: 문은 노랑, 창문은 초록·파랑 (대분류 색과 어울리게) */
+function HouseArt() {
   return (
-    <>
-      {month}월 {day}일 ({WEEKDAY[isoWeekday(today)]})
-    </>
+    <svg width="96" height="96" viewBox="0 0 96 96" fill="none" aria-hidden>
+      <path d="M14 44 48 16l34 28" stroke="#374151" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M24 38v40h48V38" stroke="#374151" strokeWidth="5" strokeLinejoin="round" />
+      <rect x="41" y="56" width="14" height="22" rx="3" fill="#f2a600" />
+      <circle cx="36" cy="48" r="5" fill="#22c55e" />
+      <circle cx="60" cy="48" r="5" fill="#257de0" />
+    </svg>
   );
-}
-
-function Dot({ className }: { className: string }) {
-  return <span className={`inline-block h-[18px] w-[18px] rounded-full shadow-[inset_0_-2px_0_rgba(0,0,0,0.15)] ${className}`} />;
 }
 
 function GoogleLogo() {
@@ -56,40 +49,19 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
   const configured = getPublicSupabaseEnv() !== null;
 
   return (
-    <main className="flex min-h-dvh flex-col bg-[#faf6ef] px-4 py-6">
+    <main className="flex min-h-dvh flex-col px-4 py-6">
       <div className="flex flex-1 flex-col items-center justify-center text-center">
-        <div className="flex gap-2.5" aria-hidden>
-          <Dot className="bg-green-500" />
-          <Dot className="bg-amber-500" />
-          <Dot className="bg-red-500" />
-        </div>
-        <h1 className={`${titleFont.className} mt-5 text-4xl font-bold`}>우리집가계부</h1>
-        <Image src="/signature.png" alt="ㅈㅇㅈㅇ" width={87} height={28} priority className="mt-2 h-7 w-auto" />
+        <HouseArt />
+        <h1 className={`${titleFont.className} mt-5 text-[34px] font-bold`}>우리집가계부</h1>
+        <Image src="/signature.png" alt="ㅈㅇㅈㅇ" width={81} height={26} priority className="mt-1.5 h-[26px] w-auto" />
+        <p className="mt-5 text-[15px] leading-relaxed text-gray-500">
+          오늘 쓴 돈, 이번 주 예산을
+          <br />
+          한눈에
+        </p>
         <Suspense>
           <ErrorMessage searchParams={searchParams as Promise<{ error?: string }>} />
         </Suspense>
-      </div>
-
-      {/* 꾸밈용 오늘 카드 (예시 숫자) */}
-      <div aria-hidden className="mb-4 rounded-2xl border border-[#eee4d6] bg-white p-4 shadow-[0_2px_10px_rgba(120,90,40,0.06)]">
-        <div className="flex items-center justify-between">
-          <b className="text-base">
-            <Suspense fallback="오늘">
-              <TodayLabel />
-            </Suspense>
-          </b>
-          <span className="inline-block h-5 w-5 rounded-full bg-green-500 shadow-[inset_0_-2px_0_rgba(0,0,0,0.15)]" />
-        </div>
-        <div className="mt-2 flex items-end justify-between text-[13px] text-gray-500">
-          <span>
-            오늘 지출
-            <b className="block text-xl text-gray-900 tabular-nums">12,000원</b>
-          </span>
-          <span className="text-right">
-            오늘 예산
-            <b className="block text-[15px] text-gray-900 tabular-nums">82,258원</b>
-          </span>
-        </div>
       </div>
 
       {configured ? (
