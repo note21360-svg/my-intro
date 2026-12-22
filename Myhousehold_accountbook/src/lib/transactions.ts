@@ -7,7 +7,7 @@ import { excludeReasonLabel } from "./review.ts";
 /** 화면들이 읽어 오는 칸 (Supabase select 문자열과 짝) */
 export const TX_SELECT =
   "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, tx_time, member_id, count_as_prev_month, payment_method, counterparty, detail, memo, source, " +
-  "category:category_id(name, kind, parent:parent_id(name, sort_order, color_index))";
+  "category:category_id(name, kind, parent:parent_id(name, sort_order, color_index)), member:member_id(display_name, color_index)";
 
 export type TxRow = {
   id: string;
@@ -30,6 +30,7 @@ export type TxRow = {
     kind: "expense" | "income";
     parent: { name: string; sort_order: number; color_index: number | null } | null;
   } | null;
+  member?: { display_name: string | null; color_index: number | null } | null; // 누가 썼는지
 };
 
 /** 거래 한 줄의 큰 글씨: 분류 이름, 없으면 상태 */

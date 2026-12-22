@@ -87,7 +87,7 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
 
 const DONUT = { w: 360, cx: 170, cy: 135, r: 70, stroke: 26 };
 const TINY_SHARE = 0.03; // 3% 미만은 오른쪽 아래 '작은 항목' 상자로
-const BOX = { w: 128, head: 20, row: 17 };
+const BOX = { w: 110, head: 17, row: 14, font: 9.5 };
 
 function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
   const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
@@ -156,24 +156,24 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
         {tiny.length > 0 && (
           <g>
             <polyline
-              points={`${tinyEdge[0]},${tinyEdge[1]} ${box.x - 6},${box.y + 12} ${box.x},${box.y + 12}`}
+              points={`${tinyEdge[0]},${tinyEdge[1]} ${box.x - 6},${box.y + 10} ${box.x},${box.y + 10}`}
               fill="none"
               stroke="#9ca3af"
               strokeWidth={1}
             />
             <rect x={box.x} y={box.y} width={BOX.w} height={boxH} rx={8} fill="#f9fafb" stroke="#e5e7eb" />
-            <text x={box.x + 8} y={box.y + 15} fontSize={11} fontWeight={600} fill="#6b7280">
+            <text x={box.x + 8} y={box.y + 12} fontSize={BOX.font} fontWeight={600} fill="#6b7280">
               작은 항목
             </text>
             {tiny.map((t, i) => {
-              const y = box.y + BOX.head + 13 + i * BOX.row;
+              const y = box.y + BOX.head + 11 + i * BOX.row;
               return (
                 <g key={t.name}>
-                  <circle cx={box.x + 12} cy={y - 4} r={4} fill={categoryColor(t.colorIndex)} />
-                  <text x={box.x + 20} y={y} fontSize={11} fontWeight={600} fill="#374151">
+                  <circle cx={box.x + 11} cy={y - 3.5} r={3} fill={categoryColor(t.colorIndex)} />
+                  <text x={box.x + 18} y={y} fontSize={BOX.font} fontWeight={600} fill="#374151">
                     {t.name}
                   </text>
-                  <text x={box.x + BOX.w - 8} y={y} textAnchor="end" fontSize={11} fill="#374151">
+                  <text x={box.x + BOX.w - 7} y={y} textAnchor="end" fontSize={BOX.font} fill="#374151">
                     {formatWon(t.amount)}
                   </text>
                 </g>

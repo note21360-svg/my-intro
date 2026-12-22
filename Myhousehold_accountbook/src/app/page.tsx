@@ -9,7 +9,9 @@ import { titleFont } from "./fonts";
 import { DoneNotice } from "@/components/DoneNotice";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { relativeDayLabel, todayKst } from "@/lib/kst";
+import { FitText } from "@/components/FitText";
 import { GroupBadge } from "@/components/GroupBadge";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { formatWon } from "@/lib/money";
 import { txLabel } from "@/lib/transactions";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
@@ -28,11 +30,13 @@ type RecentRow = {
   counterparty: string | null;
   detail: string | null;
   category: { name: string; parent: { name: string; color_index: number | null } | null } | null;
+  member: { display_name: string | null; color_index: number | null } | null;
 };
 
 function RecentBody({ t }: { t: RecentRow }) {
   return (
     <>
+      <MemberAvatar name={t.member?.display_name ?? null} colorIndex={t.member?.color_index ?? null} />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5">
           {t.category?.parent && (
@@ -45,8 +49,9 @@ function RecentBody({ t }: { t: RecentRow }) {
           </span>
           {t.status === "cancelled" && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
         </p>
-        <p className="mt-0.5 truncate text-xs text-gray-400">
-          {[
+        <FitText
+          className="mt-0.5 text-gray-400"
+          text={[
             t.counterparty,
             t.payment_method,
             t.refunded_amount > 0 ? `환불·정산 −${formatWon(t.refunded_amount)}` : null,
@@ -54,7 +59,7 @@ function RecentBody({ t }: { t: RecentRow }) {
           ]
             .filter(Boolean)
             .join(" · ")}
-        </p>
+        />
       </div>
       <p
         className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" || t.status === "cancelled" ? "text-gray-400" : ""}`}
@@ -83,7 +88,7 @@ async function RecentList() {
   const { data } = await supabase
     .from("transactions")
     .select(
-      "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name, color_index))",
+      "id, kind, exclude_reason, status, amount, refunded_amount, tx_date, source, payment_method, counterparty, detail, category:category_id(name, parent:parent_id(name, color_index)), member:member_id(display_name, color_index)",
     )
     .order("tx_date", { ascending: false })
     .order("created_at", { ascending: false })

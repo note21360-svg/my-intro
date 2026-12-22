@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { FitText } from "@/components/FitText";
 import { GroupBadge } from "@/components/GroupBadge";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { formatWon } from "@/lib/money";
 import { type TxRow, txLabel } from "@/lib/transactions";
 
@@ -23,6 +25,8 @@ export type DayTx = {
   category: string | null;
   prevMonth: boolean;
   manual: boolean; // 직접 입력한 거래만 여기서 고친다
+  memberName: string | null; // 누가 썼는지 (닉네임)
+  memberColor: number | null;
 };
 
 /** 누를 수 있으면 링크, 아니면 그냥 줄 */
@@ -55,6 +59,8 @@ export function toDayTx(t: TxRow): DayTx {
     category: t.category?.name ?? null,
     prevMonth: t.count_as_prev_month,
     manual: t.source === "manual",
+    memberName: t.member?.display_name ?? null,
+    memberColor: t.member?.color_index ?? null,
   };
 }
 
@@ -65,6 +71,7 @@ export function TxItem({ t }: { t: DayTx }) {
   return (
     <li className={cancelled ? "opacity-50" : ""}>
       <Wrap href={editable ? `/tx/${t.id}` : null}>
+        <MemberAvatar name={t.memberName} colorIndex={t.memberColor} />
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-1.5">
             {t.group && <GroupBadge name={t.group} colorIndex={t.groupColor} income={t.kind === "income"} />}
@@ -75,8 +82,9 @@ export function TxItem({ t }: { t: DayTx }) {
             </span>
             {cancelled && <span className="shrink-0 text-xs text-gray-500">취소됨</span>}
           </p>
-          <p className="mt-0.5 truncate text-xs text-gray-400">
-            {[
+          <FitText
+            className="mt-0.5 text-gray-400"
+            text={[
               t.time,
               t.counterparty,
               t.paymentMethod,
@@ -87,7 +95,7 @@ export function TxItem({ t }: { t: DayTx }) {
             ]
               .filter(Boolean)
               .join(" · ")}
-          </p>
+          />
         </div>
         <p
           className={`shrink-0 font-semibold tabular-nums ${t.kind === "income" ? "text-blue-700" : t.kind === "excluded" ? "text-gray-400" : ""}`}
