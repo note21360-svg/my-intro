@@ -6,6 +6,7 @@ import { DETAIL_MAX, MEMO_MAX } from "./entry.ts";
 export const EXCLUDE_REASONS = [
   { value: "card_bill", label: "카드대금" },
   { value: "own_transfer", label: "내 계좌 간 이체" },
+  { value: "household_transfer", label: "우리집 내 이체" },
   { value: "cash_withdrawal", label: "현금 인출" },
   { value: "voucher_purchase", label: "상품권 구매" },
   { value: "other", label: "기타" },

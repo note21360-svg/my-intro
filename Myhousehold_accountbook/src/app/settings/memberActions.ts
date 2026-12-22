@@ -34,3 +34,23 @@ export async function cancelInvite(formData: FormData) {
   revalidatePath("/settings");
   redirect("/settings?error=invite_cancel#members");
 }
+
+const NAME_MAX = 50;
+
+export async function applySpouseLink(formData: FormData) {
+  if (formData.get("confirm") !== "yes") redirect("/settings?error=link_confirm#spouse");
+  const raw = formData.get("spouse_name");
+  const name = typeof raw === "string" ? raw.trim().replace(/\s+/g, " ") : "";
+  if (name.length > NAME_MAX) redirect("/settings?error=link_name#spouse");
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("apply_spouse_link", { p_spouse_name: name || null });
+  if (error) {
+    const key =
+      error.code === "23505" ? "link_done" : error.code === "P0002" ? "link_member" : error.code === "42501" ? "invite_admin" : error.code === "22023" ? "link_name" : "save";
+    if (key === "save") console.error("아내 연결 실패", error.code ?? "unknown");
+    redirect(`/settings?error=${key}#spouse`);
+  }
+  revalidatePath("/", "layout");
+  redirect("/settings?error=link_ok#spouse");
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { excludeReasonLabel, parseTxReview } from "./review.ts";
+import { EXCLUDE_REASONS, excludeReasonLabel, parseTxReview } from "./review.ts";
 
 const ID = "11111111-2222-4333-8444-555555555555";
 const CAT = "66666666-7777-4888-9999-aaaaaaaaaaaa";
@@ -99,4 +99,9 @@ test("다시 분류할 때 열 상태", () => {
   assert.equal(reopenTarget({ kind: "excluded", status: "done", excludeReason: "voucher_purchase", paymentMethod: "삼성카드" }), "unclassified");
   assert.equal(reopenTarget({ ...base, kind: "expense", status: "unclassified" }), "unclassified");
   assert.equal(reopenTarget({ ...base, kind: "expense", status: "cancelled" }), null);
+});
+
+test("제외 사유: 아내 연결 후 쓰는 '우리집 내 이체'", () => {
+  assert.equal(excludeReasonLabel("household_transfer"), "우리집 내 이체");
+  assert.ok(EXCLUDE_REASONS.some((r) => r.value === "household_transfer"));
 });

@@ -15,6 +15,7 @@ import { vapidPublicKey } from "@/lib/webPush";
 import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
 import { Members, type InviteView, type MemberView } from "./Members";
 import { ReminderSettings } from "./ReminderSettings";
+import { SpouseLink } from "./SpouseLink";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
@@ -27,6 +28,11 @@ const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   invite_admin: { text: "초대는 관리자만 할 수 있어요.", ok: false },
   invite_ok: { text: "초대를 등록했어요. 그 구글 계정으로 로그인하면 우리집에 들어와요.", ok: true },
   invite_cancel: { text: "초대를 취소했어요.", ok: true },
+  link_confirm: { text: "확인 칸을 체크해 주세요.", ok: false },
+  link_name: { text: "아내 이름은 50자까지 입력해 주세요.", ok: false },
+  link_member: { text: "아내가 먼저 로그인해서 우리집에 들어와야 해요.", ok: false },
+  link_done: { text: "이미 아내 연결을 적용했어요.", ok: false },
+  link_ok: { text: "아내 연결을 적용했어요. 이제 아내 이체는 지출에서 빠져요.", ok: true },
 };
 
 async function Message({ searchParams }: { searchParams: PageProps<"/settings">["searchParams"] }) {
@@ -112,7 +118,7 @@ async function NicknameForm() {
   if (!userId) return <p className="text-sm text-red-700">다시 로그인해 주세요.</p>;
   const { data } = await supabase
     .from("members")
-    .select("id, email, display_name, self_name, notify_time, notify_enabled, is_income_counted, households(name, monthly_saving)")
+    .select("id, email, display_name, self_name, notify_time, notify_enabled, is_income_counted, households(name, monthly_saving, spouse_linked_at)")
     .eq("user_id", userId)
     .maybeSingle<{
       id: string;
@@ -122,7 +128,7 @@ async function NicknameForm() {
       notify_time: string;
       notify_enabled: boolean;
       is_income_counted: boolean;
-      households: { name: string; monthly_saving: number } | null;
+      households: { name: string; monthly_saving: number; spouse_linked_at: string | null } | null;
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
   const [devices, team] = await Promise.all([loadDevices(data.id), loadMembers(userId)]);
@@ -145,6 +151,12 @@ async function NicknameForm() {
         </div>
       </dl>
       <Members members={team.members} invites={team.invites} isAdmin={team.isAdmin} />
+      {team.isAdmin && (
+        <SpouseLink
+          linkedAt={data.households?.spouse_linked_at ? kstLabel(data.households.spouse_linked_at, false) : null}
+          memberCount={team.members.length}
+        />
+      )}
 
       <form action={updateMonthlySaving} className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <label htmlFor="monthly_saving" className="block text-sm font-medium text-gray-700">
