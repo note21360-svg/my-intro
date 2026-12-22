@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomeForBudget } from "./budget.ts";
-import { computeDashboard, dashboardRange, donutLabels, donutSlices, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
+import { computeDashboard, dashboardRange, donutLabels, donutSlices, donutTiny, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
 import { formatWon } from "./money.ts";
 
 const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
@@ -151,4 +151,20 @@ test("도넛 바깥 글자: 작은 조각 생략, 같은 쪽 글자는 서로 �
     const ys = cl.filter((l) => l.side === side).map((l) => l.end[1]).sort((a, b) => a - b);
     for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= g.gapY - 1e-9);
   }
+});
+
+test("도넛: 3% 미만은 '작은 항목'으로 모으고, 그 묶음을 4시 반 방향으로 돌린다", () => {
+  const s = donutSlices([820, 412, 156, 98, 64, 32, 21, 12, 9].map((a, i) => ({ name: `g${i}`, amount: a * 1000, colorIndex: i })));
+  const { tiny, rotation } = donutTiny(s, 0.03);
+  assert.deepEqual(tiny.map((t) => t.name), ["g5", "g6", "g7", "g8"]); // 큰 순서
+  const first = tiny[tiny.length - 1].start;
+  const last = tiny[0].start + tiny[0].share;
+  const mid = (Math.min(first, tiny[0].start) + Math.max(last, tiny[3].start + tiny[3].share)) / 2;
+  assert.ok(Math.abs(mid + rotation - 0.37) < 1e-9);
+  const g = { cx: 170, cy: 135, outer: 83, gapY: 28, minShare: 0.03, top: 18, bottom: 282, bottomRight: 190, rotation };
+  const labels = donutLabels(s, g);
+  assert.equal(labels.length, 5); // 3% 이상만 선으로
+  for (const l of labels.filter((x) => x.side === "right")) assert.ok(l.end[1] <= 190);
+  // 작은 조각이 없으면 회전 없음
+  assert.deepEqual(donutTiny(donutSlices([{ name: "a", amount: 5, colorIndex: 0 }, { name: "b", amount: 5, colorIndex: 1 }]), 0.03), { tiny: [], rotation: 0 });
 });

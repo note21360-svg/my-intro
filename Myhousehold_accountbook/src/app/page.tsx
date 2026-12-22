@@ -190,12 +190,39 @@ async function HomeContent() {
   );
 }
 
+/** 홈 맨 위 오른쪽: 로그인한 사람의 닉네임 (설정 → 닉네임) */
+async function Nickname() {
+  if (!getPublicSupabaseEnv()) return null;
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) return null;
+  const { data } = await supabase
+    .from("members")
+    .select("display_name")
+    .eq("user_id", userId)
+    .maybeSingle<{ display_name: string | null }>();
+  if (!data?.display_name) return null;
+  return (
+    <span className="mt-1 max-w-[40%] truncate rounded-full bg-gray-100 px-3 py-1 text-sm font-semibold text-gray-700">
+      {data.display_name}
+    </span>
+  );
+}
+
 export default function Home(props: PageProps<"/">) {
   return (
     <main className="px-4 pt-6 pb-6">
-      <h1 className={`${titleFont.className} text-2xl font-bold`}>우리집가계부</h1>
-      {/* 직접 쓴 손글씨 'ㅈㅇㅈㅇ' (public/signature.png, 4배 크기로 저장해 선명하게) */}
-      <Image src="/signature.png" alt="ㅈㅇㅈㅇ" width={68} height={22} priority className="mt-1.5 mb-5 h-[22px] w-auto" />
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className={`${titleFont.className} text-2xl font-bold`}>우리집가계부</h1>
+          {/* 직접 쓴 손글씨 'ㅈㅇㅈㅇ' (public/signature.png, 4배 크기로 저장해 선명하게) */}
+          <Image src="/signature.png" alt="ㅈㅇㅈㅇ" width={68} height={22} priority className="mt-1.5 mb-5 h-[22px] w-auto" />
+        </div>
+        <Suspense>
+          <Nickname />
+        </Suspense>
+      </div>
       <Suspense>
         <DoneNotice searchParams={props.searchParams} />
       </Suspense>

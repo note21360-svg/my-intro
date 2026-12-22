@@ -125,7 +125,20 @@ export function donutSlices(byGroup: { name: string; amount: number; colorIndex:
     });
 }
 
-/** 도넛 바깥 글자 자리 (B안: 조각에서 선을 빼서 바깥에 이름 + 금액). 작은 조각(minShare 미만)은 생략. */
+/**
+ * 아주 작은 조각(tinyShare 미만)은 선 대신 오른쪽 아래 '작은 항목' 상자에 모은다.
+ * rotation: 작은 조각 묶음의 가운데가 4~5시 방향(상자 쪽)을 향하도록 도넛을 돌리는 양 (한 바퀴 = 1).
+ */
+export function donutTiny(slices: DonutSlice[], tinyShare: number): { tiny: DonutSlice[]; rotation: number } {
+  const tiny = slices.filter((s) => s.share < tinyShare);
+  if (tiny.length === 0 || tiny.length === slices.length) return { tiny: [], rotation: 0 };
+  const first = Math.min(...tiny.map((t) => t.start));
+  const last = Math.max(...tiny.map((t) => t.start + t.share));
+  return { tiny: [...tiny].sort((a, b) => b.amount - a.amount), rotation: TINY_DIRECTION - (first + last) / 2 };
+}
+const TINY_DIRECTION = 0.37; // 12시에서 시계 방향으로 0.37바퀴 ≈ 4시 반
+
+/** 도넛 바깥 글자 자리 (B안: 조각에서 선을 빼서 바깥에 이름 + 금액). minShare 미만은 생략(작은 항목 상자에 있음). */
 export type DonutLabel = {
   name: string;
   amount: number;
@@ -136,12 +149,17 @@ export type DonutLabel = {
 };
 export function donutLabels(
   slices: DonutSlice[],
-  g: { cx: number; cy: number; outer: number; gapY: number; minShare: number; top: number; bottom: number },
+  g: {
+    cx: number; cy: number; outer: number; gapY: number; minShare: number; top: number; bottom: number;
+    bottomRight?: number; // 오른쪽 글자의 아래 끝 (작은 항목 상자 위)
+    rotation?: number; // donutTiny가 준 회전
+  },
 ): DonutLabel[] {
+  const rot = g.rotation ?? 0;
   const raw = slices
     .filter((s) => s.share >= g.minShare)
     .map((s) => {
-      const ang = (s.start + s.share / 2) * 2 * Math.PI - Math.PI / 2;
+      const ang = (s.start + s.share / 2 + rot) * 2 * Math.PI - Math.PI / 2;
       const cos = Math.cos(ang);
       const sin = Math.sin(ang);
       return {
@@ -162,7 +180,7 @@ export function donutLabels(
     }
     // 아래로 넘치면 아래에서부터 다시 위로 밀어 올린다
     for (let i = list.length - 1; i >= 0; i--) {
-      const max = i === list.length - 1 ? g.bottom : list[i + 1].y - g.gapY;
+      const max = i === list.length - 1 ? (side === "right" ? (g.bottomRight ?? g.bottom) : g.bottom) : list[i + 1].y - g.gapY;
       list[i].y = Math.min(list[i].y, max);
     }
   }

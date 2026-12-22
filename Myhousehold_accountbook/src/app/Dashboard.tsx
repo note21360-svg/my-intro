@@ -1,7 +1,7 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
 import Link from "next/link";
-import { computeDashboard, dashboardRange, donutLabels, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, donutLabels, donutSlices, donutTiny, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { categoryColor } from "@/lib/categoryColors";
 import { formatWon } from "@/lib/money";
@@ -85,22 +85,37 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
-const DONUT = { w: 340, h: 260, cx: 170, cy: 130, r: 70, stroke: 26 };
+const DONUT = { w: 360, cx: 170, cy: 135, r: 70, stroke: 26 };
+const TINY_SHARE = 0.03; // 3% 미만은 오른쪽 아래 '작은 항목' 상자로
+const BOX = { w: 128, head: 20, row: 17 };
 
 function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
   const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
+  const outer = DONUT.r + DONUT.stroke / 2;
+  const { tiny, rotation } = donutTiny(slices, TINY_SHARE);
+  const boxH = tiny.length ? BOX.head + tiny.length * BOX.row : 0;
+  // 상자가 길면 차트를 그만큼 아래로 늘린다
+  const h = tiny.length ? Math.max(300, DONUT.cy + 62 + boxH + 4) : 270;
+  const box = { x: DONUT.w - BOX.w - 2, y: h - boxH - 2 };
   const labels = donutLabels(slices, {
     cx: DONUT.cx,
     cy: DONUT.cy,
-    outer: DONUT.r + DONUT.stroke / 2,
-    gapY: 26,
-    minShare: 0.06, // 6% 미만은 글자가 겹쳐 생략 (아래 목록에 있음)
-    top: 14,
-    bottom: DONUT.h - 18,
+    outer,
+    gapY: 28,
+    minShare: tiny.length ? TINY_SHARE : 0,
+    top: 18,
+    bottom: h - 18,
+    bottomRight: tiny.length ? box.y - 16 : undefined,
+    rotation,
   });
+  const tinyMid = tiny.length
+    ? (Math.min(...tiny.map((t) => t.start)) + Math.max(...tiny.map((t) => t.start + t.share))) / 2 + rotation
+    : 0;
+  const tinyAng = tinyMid * 2 * Math.PI - Math.PI / 2;
+  const tinyEdge = [DONUT.cx + (outer + 2) * Math.cos(tinyAng), DONUT.cy + (outer + 2) * Math.sin(tinyAng)];
   return (
     <div className="mt-2 flex justify-center">
-      <svg viewBox={`0 0 ${DONUT.w} ${DONUT.h}`} className="h-auto w-full max-w-[340px]" role="img" aria-label={`${label} ${formatWon(total)}`}>
+      <svg viewBox={`0 0 ${DONUT.w} ${h}`} className="h-auto w-full max-w-[360px]" role="img" aria-label={`${label} ${formatWon(total)}`}>
         {slices.map((s) => (
           <circle
             key={s.name}
@@ -113,7 +128,7 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
             pathLength={100}
             strokeDasharray={`${Math.max(s.share * 100 - gap, 0.2)} 100`}
             strokeDashoffset={-s.start * 100}
-            transform={`rotate(-90 ${DONUT.cx} ${DONUT.cy})`}
+            transform={`rotate(${-90 + rotation * 360} ${DONUT.cx} ${DONUT.cy})`}
           >
             <title>{`${s.name} ${formatWon(s.amount)} · ${Math.round(s.share * 100)}%`}</title>
           </circle>
@@ -138,6 +153,34 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
             </g>
           );
         })}
+        {tiny.length > 0 && (
+          <g>
+            <polyline
+              points={`${tinyEdge[0]},${tinyEdge[1]} ${box.x - 6},${box.y + 12} ${box.x},${box.y + 12}`}
+              fill="none"
+              stroke="#9ca3af"
+              strokeWidth={1}
+            />
+            <rect x={box.x} y={box.y} width={BOX.w} height={boxH} rx={8} fill="#f9fafb" stroke="#e5e7eb" />
+            <text x={box.x + 8} y={box.y + 15} fontSize={11} fontWeight={600} fill="#6b7280">
+              작은 항목
+            </text>
+            {tiny.map((t, i) => {
+              const y = box.y + BOX.head + 13 + i * BOX.row;
+              return (
+                <g key={t.name}>
+                  <circle cx={box.x + 12} cy={y - 4} r={4} fill={categoryColor(t.colorIndex)} />
+                  <text x={box.x + 20} y={y} fontSize={11} fontWeight={600} fill="#374151">
+                    {t.name}
+                  </text>
+                  <text x={box.x + BOX.w - 8} y={y} textAnchor="end" fontSize={11} fill="#374151">
+                    {formatWon(t.amount)}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        )}
         <text x={DONUT.cx} y={DONUT.cy - 6} textAnchor="middle" fontSize={11} fill="#6b7280">
           {label}
         </text>
@@ -244,7 +287,7 @@ export function DashboardView({
 
         <div>
           <p className="text-sm text-gray-500">월 잔액</p>
-          <p className={`text-3xl font-bold tabular-nums ${hasBudget && d.balance < 0 ? "text-red-600" : ""}`}>{formatWon(d.balance)}</p>
+          <p className={`text-2xl font-bold tabular-nums ${hasBudget && d.balance < 0 ? "text-red-600" : ""}`}>{formatWon(d.balance)}</p>
         </div>
 
         <div className="space-y-1.5">
