@@ -20,9 +20,11 @@ export async function saveEntry(_prev: EntryState, formData: FormData): Promise<
   const v = parsed.value;
 
   const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
   const { data: me } = await supabase
     .from("members")
     .select("id, household_id")
+    .eq("user_id", claims?.claims.sub ?? "")
     .maybeSingle<{ id: string; household_id: string }>();
   if (!me) return { error: "우리집에 등록되지 않은 계정이에요." };
 

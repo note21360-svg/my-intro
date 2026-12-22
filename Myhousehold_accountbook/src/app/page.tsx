@@ -161,11 +161,13 @@ async function HomeContent() {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
   const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
   const { data } = await supabase
     .from("members")
     .select(
       "email, display_name, is_income_counted, households(name, monthly_saving)",
     )
+    .eq("user_id", claims?.claims.sub ?? "")
     .maybeSingle<MemberRow>();
 
   if (!data || !data.households) {

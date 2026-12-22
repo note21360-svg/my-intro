@@ -54,7 +54,10 @@ export async function updateMonthlySaving(formData: FormData) {
   if (saving === null) redirect("/settings?error=saving");
 
   const supabase = await createClient();
-  const { data: me } = await supabase.from("members").select("household_id").maybeSingle<{ household_id: string }>();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims.sub;
+  if (!userId) redirect("/login");
+  const { data: me } = await supabase.from("members").select("household_id").eq("user_id", userId).maybeSingle<{ household_id: string }>();
   if (!me) redirect("/login");
 
   const { error } = await supabase.from("households").update({ monthly_saving: saving }).eq("id", me.household_id);

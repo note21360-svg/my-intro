@@ -35,7 +35,8 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
     .filter((g) => g.children.length > 0);
 
   // 마지막으로 쓴 결제수단과 분류를 기본값으로 (PRD 8.2)
-  const { data: me } = await supabase.from("members").select("id").maybeSingle<{ id: string }>();
+  const { data: claims } = await supabase.auth.getClaims();
+  const { data: me } = await supabase.from("members").select("id").eq("user_id", claims?.claims.sub ?? "").maybeSingle<{ id: string }>();
   const { data: last } = await supabase
     .from("transactions")
     .select("payment_method, category_id")

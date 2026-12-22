@@ -31,16 +31,16 @@ async function Calendar({ searchParams }: { searchParams: Promise<Record<string,
       .order("created_at", { ascending: true })
       .returns<TxRow[]>(),
     supabase.from("members").select("id, is_income_counted").returns<{ id: string; is_income_counted: boolean }[]>(),
-    supabase.from("members").select("households(monthly_saving)").maybeSingle<{ households: { monthly_saving: number } | null }>(),
+    supabase.from("households").select("monthly_saving").maybeSingle<{ monthly_saving: number }>(),
   ]);
 
-  if (error || !me?.households) {
+  if (error || !me) {
     return <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">달력을 불러오지 못했어요.</p>;
   }
 
   const tx = rows ?? [];
   const counted = new Set((members ?? []).filter((m) => m.is_income_counted).map((m) => m.id));
-  const cal = buildCalendar(month, toIncomes(tx, counted), toExpenses(tx), me.households.monthly_saving);
+  const cal = buildCalendar(month, toIncomes(tx, counted), toExpenses(tx), me.monthly_saving);
 
   // 날짜별 거래 목록 (달력에 보이는 날짜만)
   const byDate: Record<YMD, DayTx[]> = {};
