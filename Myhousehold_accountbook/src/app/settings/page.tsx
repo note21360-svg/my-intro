@@ -1,4 +1,4 @@
-// 설정 화면. 우리집 정보, 월 저축액, 닉네임, 본인 이름, 정리 알림, 자동 분류 규칙, 알림 수집 기기(토큰), 로그아웃.
+// 설정 화면. 우리집 정보, 구성원·초대, 월 저축액, 닉네임, 본인 이름, 정리 알림, 자동 분류 규칙, 알림 수집 기기(토큰), 로그아웃.
 
 import { headers } from "next/headers";
 import { Suspense } from "react";
@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 import { hourOf } from "@/lib/reminder";
 import { vapidPublicKey } from "@/lib/webPush";
 import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
+import { Members, type InviteView, type MemberView } from "./Members";
 import { ReminderSettings } from "./ReminderSettings";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
@@ -21,6 +22,11 @@ const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   self_name: { text: `본인 이름은 ${SELF_NAME_MAX}자까지 입력해 주세요.`, ok: false },
   reminder: { text: "알림 시각을 다시 골라 주세요.", ok: false },
   save: { text: "저장하지 못했어요. 잠시 후 다시 해 주세요.", ok: false },
+  invite_format: { text: "구글 이메일 주소를 정확히 입력해 주세요.", ok: false },
+  invite_dup: { text: "이미 구성원이거나 초대한 이메일이에요.", ok: false },
+  invite_admin: { text: "초대는 관리자만 할 수 있어요.", ok: false },
+  invite_ok: { text: "초대를 등록했어요. 그 구글 계정으로 로그인하면 우리집에 들어와요.", ok: true },
+  invite_cancel: { text: "초대를 취소했어요.", ok: true },
 };
 
 async function Message({ searchParams }: { searchParams: PageProps<"/settings">["searchParams"] }) {
@@ -70,6 +76,33 @@ async function loadDevices(myMemberId: string): Promise<DeviceRow[]> {
   }));
 }
 
+async function loadMembers(myUserId: string): Promise<{ members: MemberView[]; invites: InviteView[]; isAdmin: boolean }> {
+  const supabase = await createClient();
+  const [{ data: rows }, { data: inv }, { data: isAdmin }] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, user_id, email, display_name, is_income_counted, created_at")
+      .order("created_at")
+      .returns<{ id: string; user_id: string; email: string; display_name: string | null; is_income_counted: boolean; created_at: string }[]>(),
+    supabase.from("household_invites").select("id, email, created_at").order("created_at").returns<{ id: string; email: string; created_at: string }[]>(),
+    supabase.rpc("am_i_admin"),
+  ]);
+  // 관리자 = 우리집을 처음 만든 구성원 (가장 먼저 등록)
+  const firstId = rows?.[0]?.id;
+  return {
+    members: (rows ?? []).map((m) => ({
+      id: m.id,
+      name: m.display_name ?? m.email,
+      email: m.email,
+      me: m.user_id === myUserId,
+      admin: m.id === firstId,
+      incomeCounted: m.is_income_counted,
+    })),
+    invites: (inv ?? []).map((v) => ({ id: v.id, email: v.email, createdAt: kstLabel(v.created_at, false) })),
+    isAdmin: isAdmin === true,
+  };
+}
+
 async function NicknameForm() {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
@@ -92,7 +125,7 @@ async function NicknameForm() {
       households: { name: string; monthly_saving: number } | null;
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
-  const devices = await loadDevices(data.id);
+  const [devices, team] = await Promise.all([loadDevices(data.id), loadMembers(userId)]);
   const { count: pushCount } = await supabase.from("push_subscriptions").select("id", { count: "exact", head: true });
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "myhousehold-accountbook.vercel.app";
@@ -111,6 +144,8 @@ async function NicknameForm() {
           <dd className="font-medium">{data.is_income_counted ? "예" : "아니오"}</dd>
         </div>
       </dl>
+      <Members members={team.members} invites={team.invites} isAdmin={team.isAdmin} />
+
       <form action={updateMonthlySaving} className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <label htmlFor="monthly_saving" className="block text-sm font-medium text-gray-700">
           월 저축액
