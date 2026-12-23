@@ -1,10 +1,12 @@
-// 직접 입력 (현금·기타결제 지출, 급여).
+// 직접 입력 (현금·기타결제·내 카드 지출, 급여). 결제수단에는 로그인한 사람의 카드만 나온다 (설정 › 사용 카드).
 
 import { Suspense } from "react";
 import { EntryForm, type PickGroup } from "./EntryForm";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
-import { MANUAL_PAYMENT_METHODS, isValidYmd } from "@/lib/entry";
+import { paymentChoices } from "@/lib/cards";
+import { isValidYmd } from "@/lib/entry";
 import { CARD_PAYMENT_METHODS, sourceLabel } from "@/lib/sources";
 import { todayKst } from "@/lib/kst";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
@@ -36,7 +38,18 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
 
   // 마지막으로 쓴 결제수단과 분류를 기본값으로 (PRD 8.2)
   const { data: claims } = await supabase.auth.getClaims();
-  const { data: me } = await supabase.from("members").select("id").eq("user_id", claims?.claims.sub ?? "").maybeSingle<{ id: string }>();
+  const { data: me } = await supabase
+    .from("members")
+    .select("id, display_name, color_index")
+    .eq("user_id", claims?.claims.sub ?? "")
+    .maybeSingle<{ id: string; display_name: string | null; color_index: number | null }>();
+  const { data: cards } = await supabase
+    .from("member_cards")
+    .select("name")
+    .eq("member_id", me?.id ?? "")
+    .order("created_at")
+    .returns<{ name: string }[]>();
+  const myCards = (cards ?? []).map((c) => c.name);
   const { data: last } = await supabase
     .from("transactions")
     .select("payment_method, category_id")
@@ -61,6 +74,14 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
 
   return (
     <>
+      {me && (
+        <p className="flex items-center gap-2 text-sm text-gray-600">
+          <MemberAvatar name={me.display_name} colorIndex={me.color_index} />
+          <span>
+            <b className="text-gray-900">{me.display_name ?? "나"}</b> 입력 · 결제수단에 내 카드가 나와요
+          </span>
+        </p>
+      )}
       {raw && (
         <div className="space-y-1 rounded-2xl bg-amber-50 p-3">
           <p className="text-xs font-medium text-amber-900">받은 알림 원문 ({sourceLabel(raw.source)}) · 보고 입력해 주세요</p>
@@ -73,7 +94,7 @@ async function Form({ searchParams }: { searchParams: Promise<Record<string, str
         groups={groups}
         lastPayment={raw ? null : (last?.payment_method ?? null)}
         lastCategoryId={last?.category_id ?? null}
-        paymentOptions={raw ? [...CARD_PAYMENT_METHODS, ...MANUAL_PAYMENT_METHODS] : MANUAL_PAYMENT_METHODS}
+        paymentOptions={raw ? paymentChoices([...CARD_PAYMENT_METHODS, ...myCards]) : paymentChoices(myCards)}
         rawId={raw?.id}
       />
     </>

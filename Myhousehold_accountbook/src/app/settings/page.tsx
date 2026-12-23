@@ -16,6 +16,8 @@ import { DeviceTokens, type DeviceRow } from "./DeviceTokens";
 import { Members, type InviteView, type MemberView } from "./Members";
 import { ReminderSettings } from "./ReminderSettings";
 import { SpouseLink } from "./SpouseLink";
+import { MyCards, type CardOwnerView } from "./MyCards";
+import { isAutoCollected } from "@/lib/cards";
 
 const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   saving: { text: "월 저축액은 0원 이상 숫자로 입력해 주세요.", ok: false },
@@ -33,6 +35,10 @@ const MESSAGES: Record<string, { text: string; ok: boolean }> = {
   link_member: { text: "아내가 먼저 로그인해서 우리집에 들어와야 해요.", ok: false },
   link_done: { text: "이미 아내 연결을 적용했어요.", ok: false },
   link_ok: { text: "아내 연결을 적용했어요. 이제 아내 이체는 지출에서 빠져요.", ok: true },
+  card_name: { text: "카드 이름은 1~20자로 입력해 주세요. (현금·기타결제는 따로 있어요)", ok: false },
+  card_dup: { text: "이미 등록한 카드예요.", ok: false },
+  card_ok: { text: "카드를 추가했어요. 직접 입력의 결제수단에 나와요.", ok: true },
+  card_removed: { text: "카드를 뺐어요. 이미 입력한 거래는 그대로예요.", ok: true },
 };
 
 async function Message({ searchParams }: { searchParams: PageProps<"/settings">["searchParams"] }) {
@@ -109,6 +115,31 @@ async function loadMembers(myUserId: string): Promise<{ members: MemberView[]; i
   };
 }
 
+async function loadCards(myUserId: string): Promise<CardOwnerView[]> {
+  const supabase = await createClient();
+  const [{ data: members }, { data: cards }, { data: devices }] = await Promise.all([
+    supabase
+      .from("members")
+      .select("id, user_id, display_name, color_index, created_at")
+      .order("created_at")
+      .returns<{ id: string; user_id: string; display_name: string | null; color_index: number | null }[]>(),
+    supabase.from("member_cards").select("id, member_id, name").order("created_at").returns<{ id: string; member_id: string; name: string }[]>(),
+    supabase.from("device_tokens").select("member_id").is("revoked_at", null).returns<{ member_id: string }[]>(),
+  ]);
+  const withDevice = new Set((devices ?? []).map((d) => d.member_id));
+  const list = (members ?? []).map((m) => ({
+    memberId: m.id,
+    name: m.display_name ?? "구성원",
+    colorIndex: m.color_index,
+    me: m.user_id === myUserId,
+    cards: (cards ?? [])
+      .filter((c) => c.member_id === m.id)
+      .map((c) => ({ id: c.id, name: c.name, auto: isAutoCollected(c.name, withDevice.has(m.id)) })),
+  }));
+  // 내 카드를 맨 위에
+  return [...list.filter((o) => o.me), ...list.filter((o) => !o.me)];
+}
+
 async function NicknameForm() {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
 
@@ -131,7 +162,7 @@ async function NicknameForm() {
       households: { name: string; monthly_saving: number; spouse_linked_at: string | null } | null;
     }>();
   if (!data) return <p className="text-sm text-red-700">우리집에 등록되지 않은 계정이에요.</p>;
-  const [devices, team] = await Promise.all([loadDevices(data.id), loadMembers(userId)]);
+  const [devices, team, cardOwners] = await Promise.all([loadDevices(data.id), loadMembers(userId), loadCards(userId)]);
   const { count: pushCount } = await supabase.from("push_subscriptions").select("id", { count: "exact", head: true });
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "myhousehold-accountbook.vercel.app";
@@ -157,6 +188,8 @@ async function NicknameForm() {
           memberCount={team.members.length}
         />
       )}
+
+      <MyCards owners={cardOwners} />
 
       <form action={updateMonthlySaving} className="space-y-3 rounded-2xl border border-gray-200 p-4">
         <label htmlFor="monthly_saving" className="block text-sm font-medium text-gray-700">

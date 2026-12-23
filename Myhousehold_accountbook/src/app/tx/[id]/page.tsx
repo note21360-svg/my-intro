@@ -3,6 +3,7 @@
 import { Suspense } from "react";
 import { DeleteButton } from "./DeleteButton";
 import { EntryForm, type PickGroup } from "@/app/entry/EntryForm";
+import { paymentChoices } from "@/lib/cards";
 import { updateEntry } from "@/app/entry/actions";
 import { SetupNeeded } from "@/components/SetupNeeded";
 import { groupCategories, type CategoryRow } from "@/lib/categories";
@@ -17,6 +18,7 @@ type Tx = {
   amount: number;
   tx_date: string;
   payment_method: string | null;
+  member_id: string | null;
   category_id: string | null;
   detail: string | null;
   memo: string | null;
@@ -36,7 +38,7 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
   const [{ data: tx }, { data: rows }] = await Promise.all([
     supabase
       .from("transactions")
-      .select("id, kind, source, amount, tx_date, payment_method, category_id, detail, memo, count_as_prev_month")
+      .select("id, kind, source, amount, tx_date, payment_method, category_id, detail, memo, count_as_prev_month, member_id")
       .eq("id", id)
       .maybeSingle<Tx>(),
     supabase
@@ -63,6 +65,14 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
     }))
     .filter((g) => g.children.length > 0);
 
+  // 결제수단: 현금·기타결제 + 입력한 사람의 카드 + 이 거래가 지금 쓰는 결제수단
+  const { data: cards } = await supabase
+    .from("member_cards")
+    .select("name")
+    .eq("member_id", tx.member_id ?? "")
+    .order("created_at")
+    .returns<{ name: string }[]>();
+
   return (
     <div className="space-y-6">
       <EntryForm
@@ -70,6 +80,7 @@ async function Editor({ params }: { params: Promise<{ id: string }> }) {
         groups={groups}
         lastPayment={null}
         lastCategoryId={null}
+        paymentOptions={paymentChoices((cards ?? []).map((c) => c.name), tx.payment_method)}
         initial={{
           kind: tx.kind,
           amount: tx.amount,

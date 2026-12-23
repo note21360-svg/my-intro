@@ -11,6 +11,7 @@ import { loadLinkCandidates } from "@/lib/linkCandidates";
 import { sourceLabel } from "@/lib/sources";
 import { getPublicSupabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { DupList, type DupItem } from "./DupItems";
 import { RawReviewList, TxReviewList, type ReviewRaw, type ReviewTx } from "./ReviewItems";
 
 type TxDb = {
@@ -23,6 +24,16 @@ type TxDb = {
   counterparty: string | null;
   payment_method: string | null;
   card_or_account: string | null;
+  dup_of: string | null;
+};
+type PairDb = {
+  id: string;
+  source: "auto" | "manual";
+  tx_time: string | null;
+  counterparty: string | null;
+  category_id: string | null;
+  detail: string | null;
+  member: { display_name: string | null } | null;
 };
 type RawDb = { id: string; source: string; title: string | null; body: string | null; received_at: string; note: string | null };
 
@@ -49,7 +60,7 @@ function Section({ title, count, hint, children }: { title: string; count: numbe
 async function Lists() {
   if (!getPublicSupabaseEnv()) return <SetupNeeded />;
   const supabase = await createClient();
-  const txCols = "id, kind, status, amount, tx_date, tx_time, counterparty, payment_method, card_or_account";
+  const txCols = "id, kind, status, amount, tx_date, tx_time, counterparty, payment_method, card_or_account, dup_of";
 
   const [{ data: cats }, { data: txs, error }, { data: raws }] = await Promise.all([
     supabase
@@ -101,7 +112,38 @@ async function Lists() {
   const all = (txs ?? []).map(toItem);
   const unclassified = all.filter((t) => t.status === "unclassified");
   const income = all.filter((t) => t.status === "income_pending");
-  const review = all.filter((t) => t.status === "needs_review");
+  // 직접 입력과 카드 알림이 겹친 거래는 따로 보여준다
+  const dupRows = (txs ?? []).filter((t) => t.status === "needs_review" && t.dup_of);
+  const dupIds = new Set(dupRows.map((t) => t.id));
+  const review = all.filter((t) => t.status === "needs_review" && !dupIds.has(t.id));
+  const pairIds = dupRows.flatMap((t) => [t.id, t.dup_of as string]);
+  const { data: pairs } = pairIds.length
+    ? await supabase
+        .from("transactions")
+        .select("id, source, tx_time, counterparty, category_id, detail, member:member_id(display_name)")
+        .in("id", pairIds)
+        .returns<PairDb[]>()
+    : { data: [] as PairDb[] };
+  const catName = new Map<string, string>();
+  for (const g of groupCategories(cats ?? [], "expense")) for (const c of g.children) catName.set(c.id, `${g.name} › ${c.name}`);
+  const side = (p: PairDb | undefined) => ({
+    who: p?.member?.display_name ?? null,
+    category: p?.category_id ? (catName.get(p.category_id) ?? null) : null,
+    detail: p?.detail ?? null,
+    time: p?.tx_time ? p.tx_time.slice(0, 5) : null,
+    merchant: p?.counterparty ?? null,
+  });
+  const dups: DupItem[] = dupRows.map((t) => {
+    const two = (pairs ?? []).filter((p) => p.id === t.id || p.id === t.dup_of);
+    return {
+      id: t.id,
+      date: t.tx_date,
+      card: t.payment_method ?? "",
+      amount: t.amount,
+      manual: side(two.find((p) => p.source === "manual")),
+      auto: side(two.find((p) => p.source === "auto")),
+    };
+  });
   const rawItems: ReviewRaw[] = (raws ?? []).map((r) => ({
     id: r.id,
     source: sourceLabel(r.source),
@@ -110,7 +152,7 @@ async function Lists() {
     body: r.body,
     note: r.note,
   }));
-  const total = all.length + rawItems.length;
+  const total = unclassified.length + income.length + review.length + dups.length + rawItems.length;
 
   // 환불·정산으로 줄일 수 있는 지출 후보
   const links = await loadLinkCandidates(supabase, income.map((t) => t.date));
@@ -126,8 +168,9 @@ async function Lists() {
       <Section title="수입 확인 대기" count={income.length} hint="급여·환불·정산·이자·기타">
         <TxReviewList items={income} groups={groups} links={links} />
       </Section>
-      <Section title="확인 필요" count={review.length + rawItems.length} hint="규칙 없는 출금·해석 실패">
-        <div className="space-y-2">
+      <Section title="확인 필요" count={dups.length + review.length + rawItems.length} hint="겹친 거래·규칙 없는 출금·해석 실패">
+        <div id="check" className="space-y-2">
+          {dups.length > 0 && <DupList items={dups} />}
           {review.length > 0 && <TxReviewList items={review} groups={groups} />}
           {rawItems.length > 0 && <RawReviewList items={rawItems} />}
         </div>
@@ -136,7 +179,25 @@ async function Lists() {
   );
 }
 
-export default function ReviewPage() {
+const DONE: Record<string, { text: string; ok: boolean }> = {
+  dup: { text: "같은 날·같은 카드·같은 금액의 카드 알림이 이미 있어요. 아래 '확인 필요'에서 골라 주세요.", ok: false },
+  dup_merged: { text: "하나로 합쳤어요.", ok: true },
+  dup_kept: { text: "둘 다 두었어요.", ok: true },
+  dup_fail: { text: "처리하지 못했어요. 새로고침해 주세요.", ok: false },
+};
+
+async function Done({ searchParams }: { searchParams: PageProps<"/review">["searchParams"] }) {
+  const sp = await searchParams;
+  const msg = typeof sp.done === "string" ? DONE[sp.done] : undefined;
+  if (!msg) return null;
+  return (
+    <p role="status" className={`rounded-2xl p-3 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "bg-amber-50 text-amber-900"}`}>
+      {msg.text}
+    </p>
+  );
+}
+
+export default function ReviewPage(props: PageProps<"/review">) {
   return (
     <main className="space-y-4 px-4 pt-6 pb-10">
       <div className="flex items-center gap-2">
@@ -145,6 +206,9 @@ export default function ReviewPage() {
         </Link>
         <h1 className="text-2xl font-bold">오늘 정리</h1>
       </div>
+      <Suspense fallback={null}>
+        <Done searchParams={props.searchParams} />
+      </Suspense>
       <Suspense fallback={<p className="text-gray-400">불러오는 중…</p>}>
         <Lists />
       </Suspense>
