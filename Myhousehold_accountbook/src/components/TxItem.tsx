@@ -1,4 +1,7 @@
-// 거래 한 줄 (달력 날짜 목록, 전체 목록이 같이 쓴다). 직접 입력한 거래만 눌러서 수정·삭제.
+// 거래 한 줄 — 홈 최근 거래, 전체 목록, 달력 날짜 목록이 모두 이것 하나만 쓴다. 직접 입력한 거래만 눌러서 수정·삭제.
+// 규칙: 거래 줄을 다른 파일에서 따로 만들지 않는다 (예전에 홈만 따로 만들었다가 금액 위치가 어긋났음).
+//       오른쪽 끝 화살표 자리는 Wrap이 항상 만든다 → 누를 수 있든 없든 금액 끝이 같은 세로줄에 온다.
+//       txRowGuard.test.ts가 이 규칙을 검사한다.
 
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -29,15 +32,24 @@ export type DayTx = {
   memberColor: number | null;
 };
 
-/** 누를 수 있으면 링크, 아니면 그냥 줄 */
+/** 누를 수 있으면 링크, 아니면 그냥 줄. 화살표 자리(폭 고정)는 어느 쪽이든 항상 둔다. */
 function Wrap({ href, children }: { href: string | null; children: ReactNode }) {
   const cls = "flex min-h-14 items-center gap-3 p-3";
+  const arrow = (
+    <span aria-hidden className={`w-2 shrink-0 text-gray-300 ${href ? "" : "invisible"}`}>
+      ›
+    </span>
+  );
   return href ? (
-    <Link href={href} className={`${cls} active:bg-gray-50`}>
+    <Link href={href} aria-label="수정·삭제" className={`${cls} active:bg-gray-50`}>
       {children}
+      {arrow}
     </Link>
   ) : (
-    <div className={cls}>{children}</div>
+    <div className={cls}>
+      {children}
+      {arrow}
+    </div>
   );
 }
 
@@ -64,7 +76,8 @@ export function toDayTx(t: TxRow): DayTx {
   };
 }
 
-export function TxItem({ t }: { t: DayTx }) {
+/** compact: 홈 최근 거래용 (시각·비고 없이 짧게) */
+export function TxItem({ t, compact = false }: { t: DayTx; compact?: boolean }) {
   const editable = t.kind !== "excluded" && t.manual;
   const cancelled = t.status === "cancelled";
   const label = txLabel({ kind: t.kind, status: t.status, categoryName: t.category, excludeReason: t.excludeReason });
@@ -85,13 +98,13 @@ export function TxItem({ t }: { t: DayTx }) {
           <FitText
             className="mt-0.5 text-gray-400"
             text={[
-              t.time,
+              compact ? null : t.time,
               t.counterparty,
               t.paymentMethod,
               t.kind === "income" && t.prevMonth ? "전달 수입" : null,
               t.refunded > 0 ? `환불·정산 −${formatWon(t.refunded)}` : null,
               t.detail,
-              t.memo,
+              compact ? null : t.memo,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -103,10 +116,6 @@ export function TxItem({ t }: { t: DayTx }) {
           {t.kind === "income" ? "+" : ""}
           {formatWon(t.refunded > 0 ? t.amount - t.refunded : t.amount)}
         </p>
-        {/* 고칠 수 없는 줄도 화살표 자리를 비워 둬서 금액 끝이 한 줄로 맞게 */}
-        <span className={`w-2 shrink-0 text-gray-300 ${editable ? "" : "invisible"}`} aria-hidden>
-          ›
-        </span>
       </Wrap>
     </li>
   );
