@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IncomeForBudget } from "./budget.ts";
-import { computeDashboard, dashboardRange, donutLabels, donutSlices, donutTiny, signalOf, type ExpenseForDashboard } from "./dashboard.ts";
+import { DONUT_GEOM, computeDashboard, dashboardRange, donutLayout, donutSlices, signalOf, type DonutLabel, type ExpenseForDashboard } from "./dashboard.ts";
 import { formatWon } from "./money.ts";
 
 const inc = (amount: number, depositDate: string, countAsPrevMonth = false): IncomeForBudget => ({
@@ -133,38 +133,83 @@ test("대분류별: 색 번호가 따라오고, 미분류는 색 없음(회색)"
   ]);
 });
 
-test("도넛 바깥 글자: 작은 조각 생략, 같은 쪽 글자는 서로 겹치지 않음", () => {
-  const g = { cx: 170, cy: 130, outer: 83, gapY: 26, minShare: 0.06, top: 14, bottom: 250 };
-  const amounts = [412, 385, 156, 128, 97, 64, 44, 30].map((a) => a * 1000);
+// ── 도넛 바깥 글자 배치: 선 교차·글자 겹침·링 침범이 없는지 여러 금액 조합으로 검사 (재발 방지) ──
+type Pt = [number, number];
+const cross = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+function segmentsCross(p1: Pt, p2: Pt, q1: Pt, q2: Pt): boolean {
+  const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
+  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+}
+function distToSegment(c: Pt, a: Pt, b: Pt): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(a[0] + t * dx - c[0], a[1] + t * dy - c[1]);
+}
+/** 글자 상자(이름 11px + 금액 12px 두 줄, 글자당 약 7.5px) */
+function textBox(l: DonutLabel): { x0: number; x1: number; y0: number; y1: number } {
+  const w = Math.max(l.name.length * 11, formatWon(l.amount).length * 7.5) + 3;
+  const x0 = l.side === "right" ? l.end[0] : l.end[0] - w;
+  return { x0, x1: x0 + w, y0: l.end[1] - 12, y1: l.end[1] + 14 };
+}
+function checkLayout(amounts: number[], label: string) {
+  const G = DONUT_GEOM;
+  const outer = G.r + G.stroke / 2;
   const s = donutSlices(amounts.map((a, i) => ({ name: `분류${i}`, amount: a, colorIndex: i })));
-  const labels = donutLabels(s, g);
-  assert.equal(labels.length, 5); // 6% 미만(5%·3%·2%)은 생략
-  for (const side of ["left", "right"] as const) {
-    const ys = labels.filter((l) => l.side === side).map((l) => l.end[1]).sort((a, b) => a - b);
-    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= g.gapY - 1e-9);
-    for (const y of ys) assert.ok(y >= g.top && y <= g.bottom);
+  const L = donutLayout(s, 0.03);
+  const segs = L.labels.map((l) => [[l.edge, l.elbow], [l.elbow, l.end]] as [Pt, Pt][]);
+  if (L.box && L.tinyEdge) segs.push([[L.tinyEdge, [L.box.x - 6, L.box.y + 10]]]);
+  for (let i = 0; i < segs.length; i++)
+    for (let j = i + 1; j < segs.length; j++)
+      for (const [a, b] of segs[i]) for (const [c, d] of segs[j]) assert.ok(!segmentsCross(a, b, c, d), `${label}: 선 ${i}·${j} 엇갈림`);
+  for (const l of L.labels) {
+    // 꺾인 뒤 글자로 가는 선이 링을 지나가지 않는다
+    assert.ok(distToSegment([G.cx, G.cy], l.elbow, l.end) >= outer - 0.5, `${label}: ${l.name} 선이 링 위를 지남`);
+    const b = textBox(l);
+    assert.ok(b.x0 >= 0 && b.x1 <= G.w && b.y0 >= 0 && b.y1 <= L.height, `${label}: ${l.name} 글자가 차트 밖`);
+    // 글자가 링과 겹치지 않는다
+    const nx = Math.max(b.x0, Math.min(G.cx, b.x1)), ny = Math.max(b.y0, Math.min(G.cy, b.y1));
+    assert.ok(Math.hypot(nx - G.cx, ny - G.cy) >= outer, `${label}: ${l.name} 글자가 링과 겹침`);
+    if (L.box) assert.ok(b.y1 <= L.box.y || b.x1 <= L.box.x || b.x0 >= L.box.x + L.box.w, `${label}: ${l.name} 글자가 작은 항목 상자와 겹침`);
   }
-  // 비슷한 작은 조각이 몰려 있어도 겹치지 않음
-  const crowd = donutSlices([50, 9, 9, 9, 9, 7, 7].map((a, i) => ({ name: `c${i}`, amount: a, colorIndex: i })));
-  const cl = donutLabels(crowd, g);
-  for (const side of ["left", "right"] as const) {
-    const ys = cl.filter((l) => l.side === side).map((l) => l.end[1]).sort((a, b) => a - b);
-    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= g.gapY - 1e-9);
+  if (L.box && L.tinyEdge) {
+    const bx = L.box;
+    const nx = Math.max(bx.x, Math.min(G.cx, bx.x + bx.w)), ny = Math.max(bx.y, Math.min(G.cy, bx.y + bx.h));
+    assert.ok(Math.hypot(nx - G.cx, ny - G.cy) >= outer, `${label}: 작은 항목 상자가 링과 겹침`);
+    assert.ok(bx.y + bx.h <= L.height && bx.x + bx.w <= G.w, `${label}: 작은 항목 상자가 차트 밖`);
+    assert.ok(distToSegment([G.cx, G.cy], L.tinyEdge, [bx.x - 6, bx.y + 10]) >= outer - 0.5, `${label}: 상자 선이 링 위를 지남`);
   }
+  for (let i = 0; i < L.labels.length; i++)
+    for (let j = i + 1; j < L.labels.length; j++) {
+      const a = textBox(L.labels[i]), b = textBox(L.labels[j]);
+      assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, `${label}: 글자 ${i}·${j} 겹침`);
+    }
+  return L;
+}
+
+test("도넛 글자 배치: 실제 화면(12/23)처럼 작은 조각이 몰려도 선이 엇갈리거나 링을 지나지 않음", () => {
+  const L = checkLayout([57500, 50070, 49790, 16360, 9500, 7000], "12/23 화면");
+  assert.equal(L.labels.length, 6);
+  assert.equal(L.tiny.length, 0);
 });
 
-test("도넛: 3% 미만은 '작은 항목'으로 모으고, 그 묶음을 4시 반 방향으로 돌린다", () => {
-  const s = donutSlices([820, 412, 156, 98, 64, 32, 21, 12, 9].map((a, i) => ({ name: `g${i}`, amount: a * 1000, colorIndex: i })));
-  const { tiny, rotation } = donutTiny(s, 0.03);
-  assert.deepEqual(tiny.map((t) => t.name), ["g5", "g6", "g7", "g8"]); // 큰 순서
-  const first = tiny[tiny.length - 1].start;
-  const last = tiny[0].start + tiny[0].share;
-  const mid = (Math.min(first, tiny[0].start) + Math.max(last, tiny[3].start + tiny[3].share)) / 2;
-  assert.ok(Math.abs(mid + rotation - 0.37) < 1e-9);
-  const g = { cx: 170, cy: 135, outer: 83, gapY: 28, minShare: 0.03, top: 18, bottom: 282, bottomRight: 190, rotation };
-  const labels = donutLabels(s, g);
-  assert.equal(labels.length, 5); // 3% 이상만 선으로
-  for (const l of labels.filter((x) => x.side === "right")) assert.ok(l.end[1] <= 190);
-  // 작은 조각이 없으면 회전 없음
-  assert.deepEqual(donutTiny(donutSlices([{ name: "a", amount: 5, colorIndex: 0 }, { name: "b", amount: 5, colorIndex: 1 }]), 0.03), { tiny: [], rotation: 0 });
+test("도넛 글자 배치: 3% 미만은 '작은 항목' 상자로, 상자와 글자가 겹치지 않음", () => {
+  const L = checkLayout([820, 412, 156, 98, 64, 32, 21, 12, 9].map((a) => a * 1000), "9개");
+  assert.deepEqual(L.tiny.map((t) => t.name), ["분류5", "분류6", "분류7", "분류8"]);
+  assert.equal(L.labels.length, 5);
+  // 작은 조각이 없으면 상자도 없음
+  assert.equal(checkLayout([5, 5], "2개").box, null);
+});
+
+test("도넛 글자 배치: 여러 금액 조합 1,000가지에서 교차·겹침 없음", () => {
+  checkLayout([100], "1개");
+  checkLayout([50, 9, 9, 9, 9, 7, 7], "비슷한 작은 조각");
+  checkLayout([12, 11, 10, 10, 9, 9, 9, 8, 8, 7, 7], "11개 고르게");
+  checkLayout([90, 2, 2, 2, 2, 2], "큰 것 하나 + 작은 것 다수");
+  let seed = 20261223;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let k = 0; k < 1000; k++) {
+    const n = 1 + Math.floor(rnd() * 11);
+    const amounts = Array.from({ length: n }, () => Math.round(Math.exp(rnd() * 7) * 1000)).sort((a, b) => b - a);
+    checkLayout(amounts, `무작위 ${k} [${amounts.join(",")}]`);
+  }
 });

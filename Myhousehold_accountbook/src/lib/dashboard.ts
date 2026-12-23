@@ -126,19 +126,16 @@ export function donutSlices(byGroup: { name: string; amount: number; colorIndex:
 }
 
 /**
- * 아주 작은 조각(tinyShare 미만)은 선 대신 오른쪽 아래 '작은 항목' 상자에 모은다.
- * rotation: 작은 조각 묶음의 가운데가 4~5시 방향(상자 쪽)을 향하도록 도넛을 돌리는 양 (한 바퀴 = 1).
+ * 도넛 바깥 글자 배치 (B안: 조각에서 선을 빼서 바깥에 이름 + 금액).
+ *
+ * 겹침·엇갈림이 생기지 않게 하는 규칙:
+ * 1) 조각은 큰 순서로 시계 방향에 놓이므로 작은 조각은 항상 끝에 몰린다. 그 끝이 TAIL_END(≈5시)에 오도록 돌려서,
+ *    작은 조각들이 세로 공간이 넉넉한 오른쪽(3~5시)에 모이게 한다.
+ * 2) 글자는 양쪽에 세로 한 줄(열)로 세우고, 위아래 순서를 조각 순서와 같게 둔다 → 선끼리 엇갈리지 않는다.
+ * 3) 선은 조각 가장자리 → 조각 방향으로 조금 나간 점(elbow) → 글자 열. 글자가 많으면 차트 높이를 늘린다.
+ * 4) tinyShare 미만은 선 대신 오른쪽 아래 '작은 항목' 상자에 모은다.
+ * dashboard.test.ts가 여러 금액 조합에서 선 교차·글자 겹침·링 침범이 없는지 검사한다.
  */
-export function donutTiny(slices: DonutSlice[], tinyShare: number): { tiny: DonutSlice[]; rotation: number } {
-  const tiny = slices.filter((s) => s.share < tinyShare);
-  if (tiny.length === 0 || tiny.length === slices.length) return { tiny: [], rotation: 0 };
-  const first = Math.min(...tiny.map((t) => t.start));
-  const last = Math.max(...tiny.map((t) => t.start + t.share));
-  return { tiny: [...tiny].sort((a, b) => b.amount - a.amount), rotation: TINY_DIRECTION - (first + last) / 2 };
-}
-const TINY_DIRECTION = 0.37; // 12시에서 시계 방향으로 0.37바퀴 ≈ 4시 반
-
-/** 도넛 바깥 글자 자리 (B안: 조각에서 선을 빼서 바깥에 이름 + 금액). minShare 미만은 생략(작은 항목 상자에 있음). */
 export type DonutLabel = {
   name: string;
   amount: number;
@@ -147,45 +144,71 @@ export type DonutLabel = {
   elbow: [number, number]; // 꺾이는 점
   end: [number, number]; // 선 끝 (글자 시작)
 };
-export function donutLabels(
-  slices: DonutSlice[],
-  g: {
-    cx: number; cy: number; outer: number; gapY: number; minShare: number; top: number; bottom: number;
-    bottomRight?: number; // 오른쪽 글자의 아래 끝 (작은 항목 상자 위)
-    rotation?: number; // donutTiny가 준 회전
-  },
-): DonutLabel[] {
-  const rot = g.rotation ?? 0;
-  const raw = slices
-    .filter((s) => s.share >= g.minShare)
-    .map((s) => {
-      const ang = (s.start + s.share / 2 + rot) * 2 * Math.PI - Math.PI / 2;
-      const cos = Math.cos(ang);
-      const sin = Math.sin(ang);
-      return {
-        name: s.name,
-        amount: s.amount,
-        side: (cos >= 0 ? "right" : "left") as "left" | "right",
-        edge: [g.cx + (g.outer + 2) * cos, g.cy + (g.outer + 2) * sin] as [number, number],
-        y: g.cy + (g.outer + 14) * sin,
-        x: g.cx + (g.outer + 14) * cos,
-      };
-    });
-  // 같은 쪽에서 글자가 겹치지 않게 위에서부터 gapY만큼 띄운다
+export type DonutLayout = {
+  rotation: number; // 한 바퀴 = 1. 그릴 때 -90° + rotation×360°
+  height: number;
+  labels: DonutLabel[];
+  tiny: DonutSlice[]; // 큰 순서
+  box: { x: number; y: number; w: number; h: number } | null;
+  tinyEdge: [number, number] | null; // 작은 묶음에서 상자로 가는 선 시작점
+};
+export const DONUT_GEOM = { w: 370, cx: 180, cy: 135, r: 70, stroke: 26, gapY: 28, top: 18, minH: 270, colGap: 16 };
+export const TINY_BOX = { w: 110, head: 17, row: 14 };
+const TAIL_END = 0.42; // 작은 조각 묶음의 끝(시계 방향 0=12시, 0.25=3시, 0.5=6시)
+
+export function donutLayout(slices: DonutSlice[], tinyShare: number): DonutLayout {
+  const G = DONUT_GEOM;
+  const outer = G.r + G.stroke / 2;
+  const allTiny = slices.filter((s) => s.share < tinyShare);
+  const useTiny = allTiny.length > 0 && allTiny.length < slices.length;
+  const tiny = useTiny ? [...allTiny].sort((a, b) => b.amount - a.amount) : [];
+  const rotation = slices.length > 1 ? TAIL_END - 1 : 0;
+  const angleOf = (mid: number) => (mid + rotation) * 2 * Math.PI - Math.PI / 2;
+
+  const shown = slices.filter((s) => !useTiny || s.share >= tinyShare);
+  const raw = shown.map((s) => {
+    const mid = s.start + s.share / 2;
+    const a = angleOf(mid);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    return {
+      name: s.name,
+      amount: s.amount,
+      side: (cos >= 0 ? "right" : "left") as "left" | "right",
+      edge: [G.cx + (outer + 2) * cos, G.cy + (outer + 2) * sin] as [number, number],
+      elbow: [G.cx + (outer + 10) * cos, G.cy + (outer + 10) * sin] as [number, number],
+      y: G.cy + (outer + 10) * sin,
+    };
+  });
+
+  // 글자는 위에서부터 겹치지 않게 아래로만 민다 (위로 밀면 선이 엇갈릴 수 있음). 모자라면 차트를 늘린다.
   for (const side of ["left", "right"] as const) {
-    const list = raw.filter((l) => l.side === side).sort((a, b) => a.y - b.y);
+    const list = raw.filter((l) => l.side === side).sort((a, b) => a.y - b.y); // 화면 높이 순서 = 조각 순서
     for (let i = 0; i < list.length; i++) {
-      const min = i === 0 ? g.top : list[i - 1].y + g.gapY;
+      const min = i === 0 ? G.top : list[i - 1].y + G.gapY;
       list[i].y = Math.max(list[i].y, min);
     }
-    // 아래로 넘치면 아래에서부터 다시 위로 밀어 올린다
-    for (let i = list.length - 1; i >= 0; i--) {
-      const max = i === list.length - 1 ? (side === "right" ? (g.bottomRight ?? g.bottom) : g.bottom) : list[i + 1].y - g.gapY;
-      list[i].y = Math.min(list[i].y, max);
-    }
   }
-  return raw.map((l) => {
-    const endX = l.side === "right" ? Math.max(l.x, g.cx + g.outer * 0.6) + 10 : Math.min(l.x, g.cx - g.outer * 0.6) - 10;
-    return { name: l.name, amount: l.amount, side: l.side, edge: l.edge, elbow: [l.x, l.y], end: [endX, l.y] };
+  const lowest = (side: "left" | "right") => Math.max(0, ...raw.filter((l) => l.side === side).map((l) => l.y));
+  const boxH = tiny.length ? TINY_BOX.head + tiny.length * TINY_BOX.row : 0;
+  // 작은 항목 상자는 링과 오른쪽 글자 아래에 둔다
+  const boxY = tiny.length ? Math.max(G.cy + outer - 20, lowest("right") + 20) : 0;
+  const height = Math.max(G.minH, Math.ceil(lowest("left") + 16), Math.ceil(lowest("right") + 16), tiny.length ? Math.ceil(boxY + boxH + 2) : 0);
+  const box = tiny.length ? { x: G.w - TINY_BOX.w - 2, y: boxY, w: TINY_BOX.w, h: boxH } : null;
+
+  const colRight = G.cx + outer + G.colGap;
+  const colLeft = G.cx - outer - G.colGap;
+  const labels: DonutLabel[] = raw.map((l) => {
+    const colX = l.side === "right" ? Math.max(colRight, l.elbow[0] + 6) : Math.min(colLeft, l.elbow[0] - 6);
+    return { name: l.name, amount: l.amount, side: l.side, edge: l.edge, elbow: l.elbow, end: [colX, l.y] };
   });
+
+  let tinyEdge: [number, number] | null = null;
+  if (tiny.length) {
+    const first = Math.min(...tiny.map((t) => t.start));
+    const last = Math.max(...tiny.map((t) => t.start + t.share));
+    const a = angleOf((first + last) / 2);
+    tinyEdge = [G.cx + (outer + 2) * Math.cos(a), G.cy + (outer + 2) * Math.sin(a)];
+  }
+  return { rotation, height, labels, tiny, box, tinyEdge };
 }

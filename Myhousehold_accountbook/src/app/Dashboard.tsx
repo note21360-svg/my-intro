@@ -1,7 +1,7 @@
 // 대시보드 (PRD 8.6). 숫자 계산은 lib/dashboard.ts, 여기서는 DB에서 읽어 보여주기만 한다.
 
 import Link from "next/link";
-import { computeDashboard, dashboardRange, donutLabels, donutSlices, donutTiny, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
+import { computeDashboard, dashboardRange, DONUT_GEOM, TINY_BOX, donutLayout, donutSlices, type Dashboard, type DonutSlice, type Signal } from "@/lib/dashboard";
 import { daysInMonth, isoWeekday, monthOf, parseYmd, todayKst, type YMD } from "@/lib/kst";
 import { categoryColor } from "@/lib/categoryColors";
 import { formatWon } from "@/lib/money";
@@ -85,50 +85,29 @@ export async function DashboardSection({ monthlySaving }: { monthlySaving: numbe
   return <DashboardView d={d} today={today} waiting={waiting} />;
 }
 
-const DONUT = { w: 360, cx: 170, cy: 135, r: 70, stroke: 26 };
 const TINY_SHARE = 0.03; // 3% 미만은 오른쪽 아래 '작은 항목' 상자로
-const BOX = { w: 110, head: 17, row: 14, font: 9.5 };
+const TINY_FONT = 9.5;
 
 function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; total: number }) {
   const gap = slices.length > 1 ? 0.6 : 0; // 조각 사이 흰 틈 (둘레 100 기준)
-  const outer = DONUT.r + DONUT.stroke / 2;
-  const { tiny, rotation } = donutTiny(slices, TINY_SHARE);
-  const boxH = tiny.length ? BOX.head + tiny.length * BOX.row : 0;
-  // 상자가 길면 차트를 그만큼 아래로 늘린다
-  const h = tiny.length ? Math.max(300, DONUT.cy + 62 + boxH + 4) : 270;
-  const box = { x: DONUT.w - BOX.w - 2, y: h - boxH - 2 };
-  const labels = donutLabels(slices, {
-    cx: DONUT.cx,
-    cy: DONUT.cy,
-    outer,
-    gapY: 28,
-    minShare: tiny.length ? TINY_SHARE : 0,
-    top: 18,
-    bottom: h - 18,
-    bottomRight: tiny.length ? box.y - 16 : undefined,
-    rotation,
-  });
-  const tinyMid = tiny.length
-    ? (Math.min(...tiny.map((t) => t.start)) + Math.max(...tiny.map((t) => t.start + t.share))) / 2 + rotation
-    : 0;
-  const tinyAng = tinyMid * 2 * Math.PI - Math.PI / 2;
-  const tinyEdge = [DONUT.cx + (outer + 2) * Math.cos(tinyAng), DONUT.cy + (outer + 2) * Math.sin(tinyAng)];
+  const G = DONUT_GEOM;
+  const { rotation, height: h, labels, tiny, box, tinyEdge } = donutLayout(slices, TINY_SHARE);
   return (
     <div className="mt-2 flex justify-center">
-      <svg viewBox={`0 0 ${DONUT.w} ${h}`} className="h-auto w-full max-w-[360px]" role="img" aria-label={`${label} ${formatWon(total)}`}>
+      <svg viewBox={`0 0 ${G.w} ${h}`} className="h-auto w-full max-w-[370px]" role="img" aria-label={`${label} ${formatWon(total)}`}>
         {slices.map((s) => (
           <circle
             key={s.name}
-            r={DONUT.r}
-            cx={DONUT.cx}
-            cy={DONUT.cy}
+            r={G.r}
+            cx={G.cx}
+            cy={G.cy}
             fill="none"
             stroke={categoryColor(s.colorIndex)}
-            strokeWidth={DONUT.stroke}
+            strokeWidth={G.stroke}
             pathLength={100}
             strokeDasharray={`${Math.max(s.share * 100 - gap, 0.2)} 100`}
             strokeDashoffset={-s.start * 100}
-            transform={`rotate(${-90 + rotation * 360} ${DONUT.cx} ${DONUT.cy})`}
+            transform={`rotate(${-90 + rotation * 360} ${G.cx} ${G.cy})`}
           >
             <title>{`${s.name} ${formatWon(s.amount)} · ${Math.round(s.share * 100)}%`}</title>
           </circle>
@@ -153,7 +132,7 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
             </g>
           );
         })}
-        {tiny.length > 0 && (
+        {box && tinyEdge && (
           <g>
             <polyline
               points={`${tinyEdge[0]},${tinyEdge[1]} ${box.x - 6},${box.y + 10} ${box.x},${box.y + 10}`}
@@ -161,19 +140,19 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
               stroke="#9ca3af"
               strokeWidth={1}
             />
-            <rect x={box.x} y={box.y} width={BOX.w} height={boxH} rx={8} fill="#f9fafb" stroke="#e5e7eb" />
-            <text x={box.x + 8} y={box.y + 12} fontSize={BOX.font} fontWeight={600} fill="#6b7280">
+            <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={8} fill="#f9fafb" stroke="#e5e7eb" />
+            <text x={box.x + 8} y={box.y + 12} fontSize={TINY_FONT} fontWeight={600} fill="#6b7280">
               작은 항목
             </text>
             {tiny.map((t, i) => {
-              const y = box.y + BOX.head + 11 + i * BOX.row;
+              const y = box.y + TINY_BOX.head + 11 + i * TINY_BOX.row;
               return (
                 <g key={t.name}>
                   <circle cx={box.x + 11} cy={y - 3.5} r={3} fill={categoryColor(t.colorIndex)} />
-                  <text x={box.x + 18} y={y} fontSize={BOX.font} fontWeight={600} fill="#374151">
+                  <text x={box.x + 18} y={y} fontSize={TINY_FONT} fontWeight={600} fill="#374151">
                     {t.name}
                   </text>
-                  <text x={box.x + BOX.w - 7} y={y} textAnchor="end" fontSize={BOX.font} fill="#374151">
+                  <text x={box.x + box.w - 7} y={y} textAnchor="end" fontSize={TINY_FONT} fill="#374151">
                     {formatWon(t.amount)}
                   </text>
                 </g>
@@ -181,10 +160,10 @@ function Donut({ slices, label, total }: { slices: DonutSlice[]; label: string; 
             })}
           </g>
         )}
-        <text x={DONUT.cx} y={DONUT.cy - 6} textAnchor="middle" fontSize={11} fill="#6b7280">
+        <text x={G.cx} y={G.cy - 6} textAnchor="middle" fontSize={11} fill="#6b7280">
           {label}
         </text>
-        <text x={DONUT.cx} y={DONUT.cy + 12} textAnchor="middle" fontSize={14} fontWeight={700} fill="#111827">
+        <text x={G.cx} y={G.cy + 12} textAnchor="middle" fontSize={14} fontWeight={700} fill="#111827">
           {formatWon(total)}
         </text>
       </svg>
