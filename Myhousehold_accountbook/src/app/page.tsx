@@ -122,13 +122,17 @@ async function RecentList() {
                         className="flex items-center gap-3 p-3 active:bg-gray-50"
                       >
                         <RecentBody t={t} />
-                        <span aria-hidden className="shrink-0 text-gray-300">
+                        <span aria-hidden className="w-2 shrink-0 text-gray-300">
                           ›
                         </span>
                       </Link>
                     ) : (
                       <div className="flex items-center gap-3 p-3">
                         <RecentBody t={t} />
+                        {/* 화살표 자리를 비워 둬서 금액 끝을 맞춘다 */}
+                        <span aria-hidden className="invisible w-2 shrink-0">
+                          ›
+                        </span>
                       </div>
                     )}
                   </li>

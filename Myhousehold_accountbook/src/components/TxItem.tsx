@@ -103,11 +103,10 @@ export function TxItem({ t }: { t: DayTx }) {
           {t.kind === "income" ? "+" : ""}
           {formatWon(t.refunded > 0 ? t.amount - t.refunded : t.amount)}
         </p>
-        {editable && (
-          <span className="shrink-0 text-gray-300" aria-hidden>
-            ›
-          </span>
-        )}
+        {/* 고칠 수 없는 줄도 화살표 자리를 비워 둬서 금액 끝이 한 줄로 맞게 */}
+        <span className={`w-2 shrink-0 text-gray-300 ${editable ? "" : "invisible"}`} aria-hidden>
+          ›
+        </span>
       </Wrap>
     </li>
   );
