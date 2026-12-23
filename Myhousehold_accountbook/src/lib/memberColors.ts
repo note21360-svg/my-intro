@@ -11,8 +11,8 @@ export function memberBg(idx: number | null | undefined): string {
   return tint(memberColor(idx), 0.14);
 }
 
-/** 동그라미 안 글자: 닉네임 앞 2글자 (없으면 '?') */
+/** 동그라미 안 글자: 닉네임 앞 3글자까지 (없으면 '?') */
 export function memberShort(name: string | null | undefined): string {
   const chars = Array.from((name ?? "").trim());
-  return chars.length ? chars.slice(0, 2).join("") : "?";
+  return chars.length ? chars.slice(0, 3).join("") : "?";
 }
